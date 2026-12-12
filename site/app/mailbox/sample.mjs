@@ -1,0 +1,134 @@
+// Fictional community garden mail. This adapter never loads Google or contacts a recipient.
+import { replyFields, validateDraft } from './mail.mjs';
+
+const me = 'demo.user@mailbox.example.org';
+const labels = [
+  ['INBOX', 'Inbox'], ['SENT', 'Sent'], ['STARRED', 'Starred'], ['UNREAD', 'Unread'],
+  ['Label_1', 'Garden'], ['Label_2', 'Workshops'],
+].map(([id, name]) => ({ id, name, type: id.startsWith('Label_') ? 'user' : 'system' }));
+
+// Newest first. Space the examples across the past week.
+function examples() {
+  const rows = [
+    ['Maya', 'Saturday seed swap', 'Can you bring the seed envelopes on Saturday?\n\nWe have beans, peas and sunflower seeds ready. I can put the tables out at ten.\n\nThanks,\nMaya', 'INBOX UNREAD STARRED Label_2'],
+    ['Idris', 'The first shoots are up', 'The winter lettuce is through in bed four. Look under the fleece when you next come by.\n\nIdris', 'INBOX UNREAD Label_1'],
+    ['Lou', 'Keys for the community hall', 'I can hand over the keys at the library on Friday afternoon. Would four suit you?\n\nLou', 'INBOX UNREAD Label_2'],
+    ['Rafi', 'Tool library hours', 'The shed will open at nine this weekend. Please return the tools by three so we can oil the handles.', 'INBOX STARRED Label_1'],
+    ['Nina', 'A sign for the herb bed', 'The new sign reads “Help yourself to a sprig”. I left space for the names of the herbs.', 'INBOX Label_1'],
+    ['Maya', 'Workshop volunteers', 'I can take the first shift. Can you cover the last hour?', 'SENT Label_2'],
+    ['Idris', 'Watering rota', 'We can skip the outdoor beds this week after all that rain. The greenhouse still needs a visit on Thursday.', 'INBOX Label_1'],
+    ['Lou', 'Printing the handouts', 'The library has enough recycled paper for twenty copies of the planting guide.', 'INBOX Label_2'],
+    ['Nina', 'Compost delivery', 'The bags arrived early. I stacked them inside the gate, clear of the path.', 'INBOX Label_1'],
+    ['Rafi', 'Spare plant pots', 'I put a crate of clean pots on the bench by the tap. Take as many as you need.', 'SENT Label_1'],
+    ['Maya', 'Tea and biscuits', 'I have the kettle and mugs. Could someone bring oat milk?', 'INBOX Label_2'],
+    ['Lou', 'Room layout', 'The hall has six folding tables and a clear route from the entrance to the garden. We can use both doors.', 'INBOX Label_2'],
+    ['Rafi', 'Repairs to the gate', 'I fitted the new latch this afternoon. The old key still works.', 'INBOX Label_1'],
+    ['Nina', 'A place for the pollinator patch', 'How about the sunny strip along the fence? We can leave a path to the shed.', 'INBOX STARRED Label_1'],
+    ['Idris', 'Garden meeting notes', 'We agreed to build two raised beds. Next month we will choose the first crops together.', 'INBOX Label_1'],
+  ];
+  const now = Date.now();
+  return rows.map(([name, subject, text, tags], index) => {
+    const id = `sample-${index + 1}`;
+    const labelIds = tags.split(' ');
+    const contact = `${name} <${name.toLowerCase()}@garden.example.org>`;
+    const [from, to] = labelIds.includes('SENT') ? [me, contact] : [contact, me];
+    const date = new Date(now - (index * 10 + 1) * 3600000).toUTCString();
+    return { id, threadId: id, labelIds, headers: { from, to, subject, date, 'message-id': `<${id}@garden.example.org>` }, text };
+  });
+}
+
+// A small subset of Gmail search. Ordinary words can also match the body.
+function matches(message, terms) {
+  const { from, to, subject } = message.headers;
+  return terms.every((term) => {
+    const [, field, value] = /^(?:(from|to|subject|is):)?(.*)$/s.exec(term.replaceAll('"', ''));
+    if (field === 'is') return message.labelIds.includes(value.toUpperCase());
+    const source = field ? message.headers[field] : [from, to, subject, message.text].join(' ');
+    return source.toLowerCase().includes(value);
+  });
+}
+
+export function createSample() {
+  let messages = [];
+  let originals = new WeakMap();
+  const grants = new Set();
+  const email = () => messages.length ? me : '';
+  const has = (name) => grants.has(name);
+  function need(name) {
+    if (!email()) throw new Error('Open the sample mailbox first.');
+    if (!has(name) && !(name === 'metadata' && has('readonly'))) throw new Error(`Sample permission needed: ${name}.`);
+  }
+
+  // Return the same shape as the live adapter. Metadata never includes a body or snippet.
+  function view(message, full = false) {
+    const { id, threadId, labelIds, headers, text } = message;
+    const result = Object.freeze({
+      id, threadId, labelIds: Object.freeze([...labelIds]), headers: Object.freeze({ ...headers }),
+      ...(full ? { text } : {}),
+    });
+    originals.set(result, message);
+    return result;
+  }
+
+  function save(draft, original) {
+    const { to, subject, text } = validateDraft(draft);
+    const id = `sample-${messages.length + 1}`;
+    const threadId = original?.threadId ?? id;
+    const headers = { from: me, to, subject, date: new Date().toUTCString(), 'message-id': `<${id}@mailbox.example.org>` };
+    if (original) headers['in-reply-to'] = original.headers['message-id'];
+    const labelIds = to.toLowerCase() === me ? ['SENT', 'INBOX'] : ['SENT'];
+    messages.unshift({ id, threadId, headers, text, labelIds });
+    return { id, threadId };
+  }
+
+  return {
+    email, has,
+    isSignedIn: () => Boolean(email()),
+    async signIn() {
+      if (!email()) messages = examples();
+      grants.clear();
+      originals = new WeakMap();
+      return { email: me };
+    },
+    async grant(name) {
+      if (!email()) throw new Error('Open the sample mailbox first.');
+      if (!['metadata', 'readonly', 'send'].includes(name)) throw new Error('Unknown sample permission.');
+      grants.add(name);
+      return { email: me };
+    },
+    async signOut() {
+      messages = [];
+      originals = new WeakMap();
+      grants.clear();
+    },
+    async labels() {
+      need('metadata');
+      return labels.map((label) => ({ ...label }));
+    },
+    async list({ labelIds = ['INBOX'], q, page, max = 20 } = {}) {
+      need(q?.trim() ? 'readonly' : 'metadata');
+      if (!Number.isInteger(max) || max < 1 || max > 500) throw new Error('Page size must be between 1 and 500.');
+      const terms = q?.toLowerCase().match(/(?:\w+:)?"[^"]*"|\S+/g) ?? [];
+      const rows = messages.filter((m) => labelIds.every((id) => m.labelIds.includes(id)) && matches(m, terms));
+      const start = page ? rows.findIndex((m) => m.id === page) : 0;
+      if (start < 0) throw new Error('This sample page is unavailable. Start again on the first page.');
+      return { messages: rows.slice(start, start + max).map((m) => view(m)), next: rows[start + max]?.id ?? null };
+    },
+    async get(id) {
+      need('readonly');
+      const message = messages.find((m) => m.id === id);
+      if (!message) throw new Error('Sample message not found.');
+      return view(message, true);
+    },
+    async send(draft) {
+      need('send');
+      return save(draft);
+    },
+    async reply(message, text) {
+      need('send');
+      const original = originals.get(message);
+      if (!original) throw new Error('Choose a message from this sample mailbox.');
+      return save({ ...replyFields(original), text }, original);
+    },
+  };
+}

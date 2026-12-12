@@ -35,13 +35,14 @@ export function createSession({ clientId = '', env = {} } = {}) {
   const now = env.now ?? (() => Date.now());
   let token = null; // { value, expires, scopes:Set, email }
   let wanted = new Set();
+  let generation = 0;
 
   function sendWith(t, url, init = {}) {
     const u = new URL(url);
-    if (u.protocol !== 'https:' || !TOKEN_HOSTS.includes(u.hostname)) throw new SessionError(0, `refused: the token is never sent to ${u.origin}`);
+    if (u.protocol !== 'https:' || !TOKEN_HOSTS.includes(u.host)) throw new SessionError(0, `refused: the token is never sent to ${u.origin}`);
     if (!t || t.expires <= now()) throw new SessionError(401, 'not signed in, or the sign-in has ended (they last an hour)');
     const headers = new Headers(init.headers || {}); headers.set('Authorization', `Bearer ${t.value}`);
-    return doFetch(u.href, { ...init, headers, referrerPolicy: 'no-referrer', credentials: 'omit' });
+    return doFetch(u.href, { ...init, headers, redirect: 'error', referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store' });
   }
   const send = async (url, init) => sendWith(token, url, init);
   // A token this module will not keep is revoked at Google, not just dropped (GM2).
@@ -49,7 +50,7 @@ export function createSession({ clientId = '', env = {} } = {}) {
   // Revoking removes the app's whole grant for that account, so a session held for the same account ends too:
   // forget it, so the page shows signed out (cl-1.google.dev note on d2d0587). A wrong account's token is revoked
   // with revoke() alone and the held session stays.
-  const dropSameAccount = async (v) => { await revoke(v); token = null; wanted = new Set(); };
+  const dropSameAccount = async (v) => { token = null; wanted = new Set(); await revoke(v); };
 
   function request(scopes) {
     if (!clientId) return Promise.reject(new SessionError(0, 'No Google client yet: this site runs in demo mode until the RiskMandate client is made.'));
@@ -57,11 +58,17 @@ export function createSession({ clientId = '', env = {} } = {}) {
     if (!g) return Promise.reject(new SessionError(0, 'Google sign-in did not load.'));
     for (const s of scopes) if (!ALLOWED.has(s)) return Promise.reject(new SessionError(0, `scope not allowed: ${s}`));
     const asked = [...new Set(scopes)];
+    const attempt = ++generation;
+    const account = token?.email;
     return new Promise((resolve, reject) => {
+      const stale = async (v) => { await revoke(v); reject(new SessionError(401, 'This sign-in has ended.')); };
       const client = g.initTokenClient({
         client_id: clientId, scope: asked.join(' '), include_granted_scopes: false, hd: DOMAIN,
+        ...(account ? { login_hint: account } : {}),
         callback: async (r) => {
+          if (attempt !== generation) return stale(r?.access_token);
           if (!r || r.error) return reject(new SessionError(401, OUTSIDE.test(`${r?.error} ${r?.error_description || ''}`) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `Sign-in refused: ${r?.error || 'no answer'}`));
+          if (!r.access_token || !Number.isFinite(Number(r.expires_in)) || Number(r.expires_in) <= 0) return stale(r.access_token);
           const granted = parse(r.scope);
           const extra = granted.filter((s) => !asked.includes(s));
           if (extra.length) { await dropSameAccount(r.access_token); return reject(new SessionError(403, `Refused: Google returned more access than was asked (${extra.join(' ')}).`)); }
@@ -70,10 +77,14 @@ export function createSession({ clientId = '', env = {} } = {}) {
           // The new token is checked on its own and only then replaces the one held (GM1).
           const held = { value: r.access_token, expires: now() + (Number(r.expires_in) || 0) * 1000, scopes: new Set(granted), email: '' };
           try {
-            const me = await (await sendWith(held, 'https://openidconnect.googleapis.com/v1/userinfo')).json();
+            const response = await sendWith(held, 'https://openidconnect.googleapis.com/v1/userinfo');
+            if (!response.ok) throw new SessionError(response.status, 'Google could not confirm this account.');
+            const me = await response.json();
+            if (attempt !== generation) return stale(held.value);
             const email = String(me.email || '').toLowerCase();
             const ok = email.endsWith('@' + DOMAIN) && me.email_verified === true && (me.hd === undefined || me.hd === DOMAIN); // GM4
             if (!ok) { await revoke(held.value); return reject(new SessionError(403, NOT_THIS_DOMAIN)); }
+            if (account && email !== account) { await revoke(held.value); return reject(new SessionError(403, 'Choose the account already signed in, or sign out before switching.')); }
             held.email = email;
           } catch (e) { await revoke(held.value); return reject(e instanceof SessionError ? e : new SessionError(0, 'Could not check which account signed in.')); }
           token = held;
@@ -86,7 +97,7 @@ export function createSession({ clientId = '', env = {} } = {}) {
     });
   }
 
-  async function forget() { const t = token?.value; token = null; wanted = new Set(); await revoke(t); }
+  async function forget() { generation++; const t = token?.value; token = null; wanted = new Set(); await revoke(t); }
 
   return {
     signIn: () => request(SIGN_IN_SCOPES),
