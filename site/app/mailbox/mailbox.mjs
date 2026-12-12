@@ -1,0 +1,426 @@
+// One page owns the entire session. Changing client or account requires signing out.
+import { createMailbox, replyFields, validateDraft } from './mail.mjs';
+import { createSample } from './sample.mjs';
+
+function loadIdentity(doc) {
+  if (globalThis.google?.accounts?.oauth2) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = doc.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.onload = () => globalThis.google?.accounts?.oauth2 ? resolve() : script.onerror();
+    script.onerror = () => reject(new Error('Google sign-in did not load. Check your connection and try again.'));
+    doc.head.append(script);
+  });
+}
+
+// Only site-supplied web clients. No configuration from the query string or mailbox data.
+export function approvedClients(config = {}) {
+  if (!config) return [];
+  const candidates = [{ clientId: config.clientId, label: 'Default account' }, ...(Array.isArray(config.clients) ? config.clients : [])];
+  const result = [];
+  for (const row of candidates) {
+    if (!/^\d+-[a-z0-9_-]+\.apps\.googleusercontent\.com$/i.test(row?.clientId)) continue;
+    if (!result.some((c) => c.clientId === row.clientId)) result.push({ clientId: row.clientId, label: row.label || 'Client ' + (result.length + 1) });
+  }
+  return result;
+}
+
+const panels = ['welcome', 'permission', 'browse', 'reader', 'editor', 'preview'];
+const inbox = { label: 'INBOX', name: 'Inbox', pages: [null] };
+const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+
+export function mount(doc, config, { live = createMailbox, sample = createSample, prepare = loadIdentity } = {}) {
+  const $ = (id) => doc.getElementById(id);
+  const set = (id, value = '') => { $(id).textContent = value; };
+  const print = (message = '', failed = false) => {
+    set('status', message);
+    $('status').className = failed ? 'error' : '';
+  };
+  function element(tag, content, name) {
+    const node = doc.createElement(tag);
+    node.textContent = content;
+    if (name) node.className = name;
+    return node;
+  }
+  const clients = approvedClients(config);
+  clients.forEach((c, index) => {
+    const option = element('option', c.label);
+    option.value = String(index);
+    $('client').append(option);
+  });
+  $('configured').hidden = !clients.length;
+  $('unavailable').hidden = !!clients.length;
+  $('client-label').hidden = clients.length < 2;
+
+  let current = null;
+  let busy = false;
+  let pendingFocus;
+  function show(panel, focus) {
+    for (const id of panels) $(id).hidden = id !== panel;
+    pendingFocus = $(focus);
+  }
+  function lock(value) {
+    busy = value;
+    $('workspace').inert = value;
+    $('workspace').setAttribute('aria-busy', String(value));
+    if (!value) {
+      pendingFocus?.focus();
+      pendingFocus = null;
+    }
+  }
+  function clearComposer() {
+    for (const id of ['topic', 'to', 'text']) $(id).value = '';
+    for (const id of ['review-from', 'review-to', 'review-subject', 'review-text', 'instructions']) set(id);
+    $('send').hidden = true;
+  }
+  function collapseThread() {
+    $('conversation').hidden = true;
+    $('thread').setAttribute('aria-expanded', 'false');
+    set('thread', 'Show conversation');
+    set('thread-title', 'Conversation');
+    set('thread-items');
+  }
+  function clearReader() {
+    collapseThread();
+    for (const id of ['subject', 'body', 'from', 'recipients', 'cc', 'date']) set(id);
+  }
+  function reset(message = '') {
+    current = null;
+    clearComposer();
+    clearReader();
+    for (const id of ['email', 'mode', 'messages', 'labels', 'title', 'access', 'count']) set(id);
+    $('query').value = '';
+    $('shortcuts').checked = false;
+    $('account').hidden = true;
+    show('welcome', 'sample');
+    lock(false);
+    print(message);
+  }
+
+  // All awaits that can update mail content or start a new request pass through
+  // this guard. A delayed result cannot enter a later session, even on sign-out.
+  function check(s) {
+    if (current !== s || !s.box.isSignedIn() || s.box.email() !== s.email) {
+      throw new Error('Your session ended. Sign in again.');
+    }
+  }
+  async function action(s, task, progress = '') {
+    if (busy || current !== s) return;
+    lock(true);
+    print(progress);
+    try {
+      if (s.email) check(s);
+      await task(s);
+    } catch (error) {
+      if (current !== s) return;
+      if (!s.email || !s.box.isSignedIn() || s.box.email() !== s.email ||
+          (error.name === 'GoogleApiError' && error.status === 401)) reset();
+      print(error.message || 'Could not complete this action.', true);
+    } finally {
+      if (current === s) lock(false);
+    }
+  }
+  function bind(id, task, note) {
+    $(id).addEventListener('click', () => current && action(current, task, note));
+  }
+  function start(demo) {
+    if (busy || current) return;
+    const client = clients[$('client').value];
+    if (!demo && !client) return;
+    const s = { demo, box: demo ? sample() : live({ clientId: client.clientId }) };
+    current = s;
+    return action(s, async () => {
+      await s.box.signIn();
+      if (current !== s) return;
+      s.email = s.box.email();
+      check(s);
+      set('email', s.email);
+      set('mode', demo ? 'Sample · no email leaves this page' : 'Live Gmail');
+      set('signout', demo ? 'Exit sample' : 'Sign out');
+      $('account').hidden = false;
+      show('permission', 'list');
+      print();
+      if (demo) await initialise(s);
+    }, demo ? 'Opening sample inbox…' : 'Waiting for Google…');
+  }
+  $('sample').addEventListener('click', () => start(true));
+  $('prepare').addEventListener('click', async () => {
+    if (!clients.length || busy || current) return;
+    lock(true);
+    print('Loading Google sign-in…');
+    try {
+      await prepare(doc);
+      $('prepare').hidden = true;
+      $('signin').hidden = false;
+      pendingFocus = $('signin');
+      print();
+    } catch (error) { print(error.message, true); }
+    finally { lock(false); }
+  });
+  $('signin').addEventListener('click', () => start(false));
+  $('signout').addEventListener('click', () => {
+    const s = current;
+    if (!s) return;
+    reset(s.demo ? 'Sample messages cleared.' : 'Signed out on this page.');
+    return s.box.signOut().catch(() => {
+      if (!current) print('Signed out here. Check Google account permissions to remove this app’s access.', true);
+    });
+  });
+
+  async function grant(s, scope) {
+    if (!s.box.has(scope)) {
+      try { await s.box.grant(scope); }
+      catch (error) {
+        // A cancelled permission popup also carries status 401 in G17.
+        // Preserve the existing session only if its owner and expiry still match.
+        if (error.status === 401 && s.box.isSignedIn() && s.box.email() === s.email) {
+          throw new Error(error.message, { cause: error });
+        }
+        throw error;
+      }
+    }
+    check(s);
+    if (!s.box.has(scope)) throw new Error('The requested permission was not granted.');
+  }
+  async function initialise(s) {
+    await grant(s, 'metadata');
+    const labels = await s.box.labels();
+    check(s);
+    s.labels = [inbox, { label: 'STARRED', name: 'Starred' }, { label: 'SENT', name: 'Sent' },
+      { label: 'UNREAD', name: 'Unread' }, { label: '', name: 'All mail' },
+      ...labels.filter((l) => l.type === 'user').map((l) => ({ label: l.id, name: l.name }))];
+    await list(s, inbox);
+  }
+  bind('list', initialise, 'Loading labels and headers…');
+
+  async function list(s, view) {
+    check(s);
+    const { label, query, pages } = view;
+    const { messages, next } = await s.box.list({
+      labelIds: label ? [label] : [], ...(query ? { q: query } : {}), page: pages.at(-1), max: 10,
+    });
+    check(s);
+    s.view = view;
+    s.row = null;
+    s.next = next;
+    s.open = null;
+    clearReader();
+    $('query').value = query || '';
+    $('clear').hidden = !query;
+    set('title', view.name);
+    set('access', s.demo
+      ? 'Try from:maya or subject:"seed swap". All messages and sends are simulated.'
+      : 'Opening a message or searching asks for read access to your whole mailbox, including messages outside this list and search results.');
+    set('labels');
+    for (const folder of s.labels) {
+      const button = element('button', folder.name);
+      button.type = 'button';
+      if (folder.label === label && !query) button.setAttribute('aria-current', 'true');
+      button.addEventListener('click', () => action(s, () => list(s, { ...folder, pages: [null] }), 'Loading messages…'));
+      $('labels').append(button);
+    }
+    set('messages');
+    for (const m of messages) $('messages').append(messageRow(s, m));
+    if (!messages.length) $('messages').append(element('p', query ? 'No matches. Change your search or clear it to return to the inbox.' : 'No messages here.'));
+    const unread = messages.filter((m) => m.labelIds.includes('UNREAD')).length;
+    set('count', 'Page ' + pages.length + ' · ' + messages.length + ' shown · ' + unread + ' unread here');
+    $('previous').disabled = pages.length < 2;
+    $('next').disabled = !next;
+    show('browse', 'title');
+    print();
+  }
+  function messageRow(s, message) {
+    const { from, to, subject, date } = message.headers;
+    const unread = message.labelIds.includes('UNREAD');
+    const row = element('button', '', unread ? 'message unread' : 'message');
+    row.type = 'button';
+    row.setAttribute('aria-describedby', 'access');
+    const who = s.view.label === 'SENT' ? 'To ' + (to || 'unknown') : from || 'Unknown sender';
+    const headline = subject || '(No subject)';
+    row.title = who + ' · ' + headline;
+    const day = new Date(date);
+    row.append(element('span', '', 'flag'), element('span', who), element('span', headline, 'headline'),
+      element('span', Number.isNaN(day.valueOf()) ? '' : dateFormat.format(day), 'stamp'));
+    if (unread) row.append(element('span', 'Unread', 'sr'));
+    row.addEventListener('click', () => action(s, () => open(s, message.id, row), 'Opening message…'));
+    return row;
+  }
+  bind('refresh', (s) => list(s, { ...s.view, pages: [null] }), 'Refreshing messages…');
+  bind('previous', (s) => list(s, { ...s.view, pages: s.view.pages.slice(0, -1) }), 'Loading previous page…');
+  bind('next', (s) => list(s, { ...s.view, pages: [...s.view.pages, s.next] }), 'Loading next page…');
+  bind('clear', (s) => list(s, inbox), 'Opening inbox…');
+  bind('search', async (s) => {
+    const query = $('query').value.trim();
+    if (!query) throw new Error('Enter a search term first.');
+    await grant(s, 'readonly');
+    await list(s, { query, name: 'Search results', pages: [null] });
+  }, 'Searching mail…');
+  $('query').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.isComposing) $('search').click();
+  });
+
+  async function open(s, id, row) {
+    await grant(s, 'readonly');
+    const message = await s.box.get(id);
+    check(s);
+    s.open = message;
+    s.row = row;
+    const h = message.headers;
+    set('subject', h.subject || '(No subject)');
+    set('from', h.from || 'Unknown sender');
+    set('recipients', h.to);
+    set('date', h.date);
+    set('cc', h.cc);
+    $('cc-label').hidden = $('cc').hidden = !h.cc;
+    set('body', message.text || 'There is no readable text to display. Open the original in Gmail to read it.');
+    $('thread').hidden = !message.threadId;
+    $('forward').disabled = !message.text;
+    show('reader', 'subject');
+    print();
+  }
+  // Loading related messages is a separate action, never part of opening a row.
+  // The original object remains the sole reply target throughout.
+  bind('thread', async (s) => {
+    if (!$('conversation').hidden) {
+      collapseThread();
+      pendingFocus = $('thread');
+      return;
+    }
+    print('Loading conversation…');
+    const messages = await s.box.thread(s.open.threadId);
+    check(s);
+    set('thread-title', 'Conversation · ' + messages.length + (messages.length === 1 ? ' message' : ' messages'));
+    for (const item of messages) {
+      const row = element('li', '');
+      if (item.id === s.open.id) {
+        row.append(element('strong', 'Selected message shown above'));
+      } else {
+        const { from, to, date, subject } = item.headers;
+        row.append(element('strong', subject || '(No subject)'),
+          element('p', 'From ' + (from || 'unknown sender') + ' · To ' + (to || 'unknown recipient')),
+          element('p', date || '', 'muted small'),
+          element('div', item.text || 'No readable text in this message.', 'thread-body'));
+      }
+      $('thread-items').append(row);
+    }
+    $('conversation').hidden = false;
+    $('thread').setAttribute('aria-expanded', 'true');
+    set('thread', 'Hide conversation');
+    pendingFocus = $('thread-title');
+    print();
+  });
+  function back(s) {
+    s.open = null;
+    clearReader();
+    show('browse', 'title');
+    pendingFocus = s.row || pendingFocus;
+  }
+  bind('back', back);
+  function compose(s, type) {
+    const original = s.open;
+    const replying = type === 'Reply';
+    const fields = replying ? replyFields(original) : { to: '', subject: '' };
+    s.reply = replying ? original : null;
+    set('compose-title', type);
+    $('topic').readOnly = $('to').readOnly = replying;
+    $('to').value = fields.to;
+    $('topic').value = fields.subject;
+    $('text').value = '';
+    if (type === 'Forward') {
+      const h = original.headers;
+      $('topic').value = 'Fwd: ' + (h.subject || '(No subject)');
+      $('text').value = '\n\nForwarded message\nFrom: ' + (h.from || '') + '\nDate: ' + (h.date || '') +
+        '\nSubject: ' + (h.subject || '') + '\n\n' + original.text;
+    }
+    show('editor', replying ? 'text' : 'to');
+  }
+  bind('compose', (s) => compose(s, 'New message'));
+  bind('reply', (s) => compose(s, 'Reply'));
+  bind('forward', (s) => compose(s, 'Forward'));
+  bind('discard', (s) => {
+    clearComposer();
+    s.reply = null;
+    if (s.open) show('reader', 'subject');
+    else show('browse', 'compose');
+  });
+
+  function review(s) {
+    const allowed = s.box.has('send');
+    $('allow').hidden = s.demo || allowed;
+    $('send').hidden = !s.demo && !allowed;
+    set('send', s.demo ? 'Simulate send' : 'Confirm and send');
+    set('instructions', s.demo ? 'The message will appear in the sample Sent folder. Nobody will receive it.'
+      : allowed ? 'Confirm to send this message through your Gmail account.'
+        : 'Allow this page to send mail on your behalf. You will still need to confirm this message.');
+    show('preview', 'review-title');
+    print();
+  }
+  bind('review', (s) => {
+    const fields = s.reply ? replyFields(s.reply) : { to: $('to').value, subject: $('topic').value };
+    s.preview = Object.freeze(validateDraft({ ...fields, text: $('text').value }));
+    set('review-from', s.email);
+    set('review-to', s.preview.to);
+    set('review-subject', s.preview.subject);
+    set('review-text', s.preview.text);
+    review(s);
+  });
+  bind('edit', (s) => {
+    s.preview = null;
+    show('editor', 'text');
+  });
+  bind('allow', async (s) => {
+    await grant(s, 'send');
+    review(s);
+  }, 'Waiting for permission to send…');
+  bind('send', async (s) => {
+    if (!s.preview || $('preview').hidden || $('send').hidden) return;
+    if (s.demo) await grant(s, 'send');
+    check(s);
+    if (!s.box.has('send')) throw new Error('Please review the message and allow sending.');
+    const draft = s.preview;
+    s.preview = null;
+    $('send').hidden = true;
+    try {
+      if (s.reply) await s.box.reply(s.reply, draft.text);
+      else await s.box.send(draft);
+    } catch (error) {
+      if (current !== s) return;
+      set('instructions', 'Delivery was not confirmed. Check Sent before trying again. You can edit the message to review it again.');
+      throw error;
+    }
+    check(s);
+    clearComposer();
+    s.reply = null;
+    back(s);
+    print(s.demo ? 'Simulated send complete. Choose Sent to view the copy.' : 'Message sent. Choose Sent to view the copy.');
+  }, 'Sending…');
+
+  // Clear visible content on history navigation, including browser back-forward cache.
+  doc.defaultView.addEventListener('pagehide', () => reset());
+  doc.addEventListener('visibilitychange', () => {
+    if (current?.email && !current.box.isSignedIn()) reset('Your session ended. Sign in again.');
+  });
+  doc.addEventListener('keydown', (event) => {
+    if (busy || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing ||
+        /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName)) return;
+    if (event.key === 'Escape' && !$('reader').hidden) return $('back').click();
+    if (!$('shortcuts').checked) return;
+    const key = event.key.toLowerCase();
+    if (!$('browse').hidden) {
+      if (key === '/') { event.preventDefault(); $('query').focus(); }
+      if (key === 'c' && !event.repeat) $('compose').click();
+      if (key === 'j' || key === 'k') {
+        const rows = [...$('messages').children].filter((el) => el.tagName === 'BUTTON');
+        const index = rows.indexOf(doc.activeElement);
+        const next = index < 0 ? 0 : index + (key === 'j' ? 1 : -1);
+        rows[next]?.focus();
+      }
+    } else if (!$('reader').hidden && !event.repeat) {
+      if (key === 'r') return $('reply').click();
+      if (key === 'f' && !$('forward').disabled) $('forward').click();
+      if (key === 'u') return $('back').click();
+    }
+  });
+}
+
+if (typeof document !== 'undefined') mount(document, window.GMAIL_CONFIG);

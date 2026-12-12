@@ -1,0 +1,354 @@
+// Run with node --test tests/mailbox-ui.test.mjs. No browser, Google account or network.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { mount, approvedClients } from '../site/app/mailbox/mailbox.mjs';
+import { createSample } from '../site/app/mailbox/sample.mjs';
+import { createMailbox } from '../site/app/mailbox/mail.mjs';
+
+const page = readFileSync(new URL('../site/app/mailbox/index.html', import.meta.url), 'utf8');
+const clientId = '1234-mailbox.apps.googleusercontent.com';
+
+// Exercise the actual HTML ids, event handlers and module state. Reading an
+// unknown id or rendering HTML in place of plain text should fail a test.
+class Node {
+  constructor(tag, attrs = '') {
+    this.tagName = tag.toUpperCase();
+    this.hidden = /\bhidden\b/.test(attrs);
+    this.disabled = /\bdisabled\b/.test(attrs);
+    this.value = '';
+    this.textContent = '';
+    this.listeners = {};
+  }
+  set textContent(value) { this.children = []; this.text = value; }
+  get textContent() { return this.text + this.children.map((el) => el.textContent).join(''); }
+  set innerHTML(_) { assert.fail('HTML injection'); }
+  append(...children) {
+    if (this.tagName === 'SELECT' && !this.children.length) this.value = children[0].value;
+    this.children.push(...children);
+  }
+  addEventListener(name, handler) { this.listeners[name] = handler; }
+  setAttribute(name, value) { this[name] = value; }
+  focus() { this.focused = true; }
+  click() {
+    assert.ok(!this.disabled && !this.hidden, 'cannot click unavailable button ' + this.textContent);
+    return this.listeners.click();
+  }
+}
+function render(cfg, env) {
+  const doc = new Node('document');
+  const nodes = new Map();
+  for (const [html, tag, id] of page.matchAll(/<(\w+) [^>]*?\bid="([^"]+)"[^>]*>/g)) {
+    assert.ok(!nodes.has(id), 'duplicate id ' + id);
+    nodes.set(id, new Node(tag, html));
+  }
+  const $ = (id) => { assert.ok(nodes.has(id), 'unknown id ' + id); return nodes.get(id); };
+  doc.createElement = (tag) => new Node(tag);
+  doc.getElementById = $;
+  doc.defaultView = new Node('window');
+  doc.head = { append() { assert.fail('unexpected script load'); } };
+  mount(doc, cfg, env);
+  const click = (id) => $(id).click();
+  const folder = (label) => $('labels').children.find((child) => child.textContent === label).click();
+  const visible = (id) => assert.equal($(id).hidden, false, id + ' should be visible');
+  return { $, click, folder, visible, doc };
+}
+
+test('synthetic mailbox, paging, label search, plain text reader, reply and forward', async () => {
+  const { $, click, folder, visible } = render({}, { live() { assert.fail('unexpected Google client'); } });
+  assert.ok($('configured').hidden);
+  await click('sample');
+  visible('browse');
+  assert.equal($('messages').children.length, 10);
+  assert.match($('count').textContent, /3 unread/);
+  await click('next');
+  assert.match($('count').textContent, /Page 2/);
+  await click('previous');
+  await folder('Workshops');
+  assert.equal($('title').textContent, 'Workshops');
+  $('query').value = 'from:maya';
+  await click('search');
+  assert.equal($('messages').children.length, 2);
+  await $('messages').children[0].click();
+  visible('reader');
+  assert.match($('body').textContent, /envelopes/);
+  await click('thread');
+  visible('conversation');
+  assert.equal($('thread-items').children.length, 2);
+  assert.match($('thread-items').textContent, /seed labels/);
+  await click('reply');
+  visible('editor');
+  assert.equal($('to').value, 'maya@garden.example.org');
+  assert.ok($('to').readOnly);
+  $('text').value = 'I will bring the envelopes.';
+  await click('review');
+  assert.equal($('review-subject').textContent, 'Re: Saturday seed swap');
+  assert.ok($('allow').hidden);
+  assert.equal($('send').textContent, 'Simulate send');
+  await click('send');
+  await folder('Sent');
+  assert.match($('messages').children[0].textContent, /To maya@/);
+  await $('messages').children[0].click();
+  assert.equal($('body').textContent, 'I will bring the envelopes.');
+  await click('thread');
+  assert.equal($('thread-items').children.length, 3);
+  assert.match($('thread-items').textContent, /sunflower seeds/);
+  await click('thread');
+  assert.ok($('conversation').hidden);
+  assert.equal($('thread-items').textContent, '');
+  await click('forward');
+  assert.equal($('to').value, '');
+  assert.match($('text').value, /I will bring/);
+  await click('discard');
+  await click('back');
+  $('query').value = 'no such message';
+  await click('search');
+  assert.match($('messages').textContent, /No matches/);
+  await click('clear');
+  assert.equal($('title').textContent, 'Inbox');
+  await click('signout');
+  visible('welcome');
+  for (const id of ['messages', 'email', 'subject', 'body', 'labels', 'review-text']) assert.equal($(id).textContent, '');
+  for (const id of ['query', 'to', 'topic', 'text']) assert.equal($(id).value, '');
+});
+
+test('sample delivery to self is plain text throughout, including after edit and a double click', async () => {
+  const { $, click, folder } = render({});
+  await click('sample');
+  await click('compose');
+  await click('review');
+  assert.equal($('status').className, 'error');
+  assert.ok($('preview').hidden);
+  $('to').value = $('email').textContent;
+  $('topic').value = '<img src=x>';
+  $('text').value = '<script>test</script>';
+  await click('review');
+  await click('edit');
+  $('text').value += ' & revised';
+  await click('review');
+  $('text').value = 'changed outside preview';
+  await Promise.all([click('send'), click('send')]);
+  await folder('Inbox');
+  assert.equal($('messages').textContent.split('<img src=x>').length, 2);
+  await $('messages').children[0].click();
+  assert.equal($('body').textContent, '<script>test</script> & revised');
+  assert.equal($('body').children.length, 0);
+});
+
+test('only approved clients, no automatic OAuth, grant read on demand and confirm an immutable send', async () => {
+  const config = { clientId, clients: [{ clientId }, { clientId: 'bad' }, { clientId: '4321-second.apps.googleusercontent.com', label: 'Second' }] };
+  assert.equal(approvedClients(config).length, 2);
+  const requests = [];
+  const posts = [];
+  let threadReads = 0;
+  let cancel = false;
+  const message = {
+    id: 'id1', threadId: 'thread',
+    payload: { headers: [{ name: 'From', value: 'sender@example.org' }], mimeType: 'text/html', body: { data: btoa('<p>Plain &amp; safe</p><img src=x>') } },
+  };
+  const env = {
+    gis: {
+      initTokenClient(opts) {
+        requests.push(opts);
+        return { requestAccessToken: () => opts.callback(cancel ? { error: 'access_denied' } : { scope: opts.scope, access_token: 'demo', expires_in: 3600 }) };
+      },
+      revoke(_, done) { done(); },
+    },
+    async fetch(url, init) {
+      if (url.includes('userinfo')) return Response.json({ email: 'test@riskmandate.ai', email_verified: true, hd: 'riskmandate.ai' });
+      if (url.endsWith('/labels')) return Response.json({ labels: [] });
+      if (url.includes('/messages?')) return Response.json({ messages: [{ id: 'id1', threadId: 'thread' }] });
+      if (url.includes('/messages/id1')) return Response.json(message);
+      if (url.includes('/threads/thread')) {
+        threadReads++;
+        assert.equal(new URL(url).searchParams.get('format'), 'full');
+        return Response.json({ id: 'thread', messages: [message, {
+          id: 'id3', threadId: 'thread',
+          payload: {
+            headers: [{ name: 'From', value: 'other@example.org' }, { name: 'Subject', value: '<script>' }],
+            mimeType: 'text/html', body: { data: btoa('<p>&lt;img src=x&gt;</p><script>danger</script>') },
+          },
+        }] });
+      }
+      assert.ok(url.endsWith('/messages/send'));
+      posts.push(init.body);
+      return Response.json({ id: 'id2', threadId: 'sent1' });
+    },
+  };
+  let loaded = 0;
+  const { $, click, visible } = render(config, {
+    prepare() { loaded++; },
+    live: (opts) => createMailbox({ ...opts, env }),
+  });
+  assert.equal(loaded, 0);
+  await click('sample');
+  await click('signout');
+  assert.equal(loaded, 0);
+  $('client').value = '1';
+  await click('prepare');
+  assert.equal(loaded, 1);
+  assert.equal(requests.length, 0);
+  await click('signin');
+  visible('permission');
+  assert.equal(requests[0].client_id, config.clients.at(-1).clientId);
+  assert.doesNotMatch(requests[0].scope, /gmail/);
+  await click('list');
+  assert.match(requests[1].scope, /gmail.metadata/);
+  assert.doesNotMatch(requests[1].scope, /gmail.readonly|gmail.send/);
+  assert.match($('access').textContent, /whole mailbox/);
+  await $('messages').children[0].click();
+  assert.match(requests[2].scope, /gmail.readonly/);
+  assert.equal($('body').textContent, 'Plain & safe');
+  assert.equal(threadReads, 0);
+  await click('thread');
+  assert.equal(threadReads, 1);
+  assert.equal($('thread')['aria-expanded'], 'true');
+  assert.match($('thread-items').textContent, /<script>/);
+  assert.match($('thread-items').textContent, /<img src=x>/);
+  assert.doesNotMatch($('thread-items').textContent, /danger/);
+  assert.equal($('from').textContent, 'sender@example.org');
+  await click('back');
+  assert.equal($('thread-items').textContent, '');
+  await click('compose');
+  $('to').value = 'recipient@example.org';
+  $('topic').value = 'Test';
+  $('text').value = 'Test body';
+  await click('review');
+  assert.ok($('send').hidden);
+  assert.equal(requests.length, 3);
+  cancel = true;
+  await click('allow');
+  visible('preview');
+  assert.match($('status').textContent, /cancelled/);
+  assert.equal($('review-text').textContent, 'Test body');
+  assert.ok($('send').hidden);
+  assert.equal(posts.length, 0);
+  cancel = false;
+  await click('allow');
+  assert.equal(posts.length, 0);
+  assert.match(requests[3].scope, /gmail.send/);
+  assert.ok(requests.every((opts) => opts.include_granted_scopes === false));
+  assert.equal($('review-to').textContent, 'recipient@example.org');
+  $('to').value = 'other@example.org';
+  await click('send');
+  assert.equal(posts.length, 1);
+  const decoded = Buffer.from(JSON.parse(posts[0]).raw, 'base64url').toString();
+  assert.match(decoded, /To: recipient@example.org/);
+  assert.doesNotMatch(decoded, /other@example.org/);
+  await click('signout');
+});
+
+test('sign-out discards a pending read, including when another mailbox has opened', async () => {
+  let resolve;
+  const pending = new Promise((done) => { resolve = done; });
+  const { $, click, visible, doc } = render({}, { sample: () => ({ ...createSample(), get: () => pending }) });
+  await click('sample');
+  const opening = $('messages').children[0].click();
+  await new Promise((done) => setImmediate(done));
+  await click('signout');
+  await click('sample');
+  resolve({ headers: {}, text: 'old account' });
+  await opening;
+  visible('browse');
+  assert.equal($('body').textContent, '');
+  await click('compose');
+  $('text').value = 'unsent';
+  doc.defaultView.listeners.pagehide();
+  assert.equal($('text').value, '');
+  assert.equal($('messages').textContent, '');
+  visible('welcome');
+});
+
+test('an uncertain delivery never retries and requires a new review', async () => {
+  let sends = 0;
+  const { $, click, visible } = render({}, { sample: () => ({
+    ...createSample(), async send() { sends++; throw new Error('Lost connection'); },
+  }) });
+  await click('sample');
+  await click('compose');
+  $('to').value = 'test@example.org';
+  $('topic').value = 'Hello';
+  $('text').value = 'One message';
+  await click('review');
+  await click('send');
+  visible('preview');
+  assert.match($('instructions').textContent, /Check Sent/);
+  assert.ok($('send').hidden);
+  await click('edit');
+  await click('review');
+  assert.equal(sends, 1);
+});
+
+test('letter shortcuts are opt-in and ignore typing, then reset on sign-out', async () => {
+  const { $, click, doc, visible } = render({});
+  const press = (key, target = $('title')) => doc.listeners.keydown({ key, target });
+  await click('sample');
+  press('c');
+  visible('browse');
+  $('shortcuts').checked = true;
+  press('c', $('query'));
+  visible('browse');
+  press('j');
+  const [first, second] = $('messages').children;
+  assert.ok(first.focused);
+  doc.activeElement = first;
+  press('j');
+  assert.ok(second.focused);
+  await first.click();
+  await press('r');
+  visible('editor');
+  await click('discard');
+  await press('Escape');
+  visible('browse');
+  await click('signout');
+  assert.equal($('shortcuts').checked, false);
+});
+
+test('declining read permission keeps headers available and expiry clears the page', async () => {
+  const box = createSample();
+  let expired = false;
+  let attempts = 0;
+  const { $, click, visible, doc } = render({ clientId }, { prepare() {}, live: () => ({
+    ...box,
+    isSignedIn: () => !expired && box.isSignedIn(),
+    async grant(scope) {
+      if (scope === 'readonly' && attempts++ === 0) throw new Error('Permission declined');
+      return box.grant(scope);
+    },
+  }) });
+  await click('prepare');
+  await click('signin');
+  await click('list');
+  assert.equal(attempts, 0);
+  $('query').value = 'from:maya';
+  await click('search');
+  assert.match($('status').textContent, /declined/);
+  assert.equal($('messages').children.length, 10);
+  assert.equal(box.has('readonly'), false);
+  await click('search');
+  assert.equal($('messages').children.length, 2);
+  await $('messages').children[0].click();
+  visible('reader');
+  expired = true;
+  doc.listeners.visibilitychange();
+  visible('welcome');
+  assert.equal($('body').textContent, '');
+  assert.equal($('query').value, '');
+  assert.equal($('email').textContent, '');
+});
+
+test('late conversation response cannot repopulate the page after sign-out', async () => {
+  let resolve;
+  const pending = new Promise((finish) => { resolve = finish; });
+  const { $, click, visible } = render({}, { sample: () => ({ ...createSample(), thread: () => pending }) });
+  await click('sample');
+  await $('messages').children[0].click();
+  const reading = click('thread');
+  await click('signout');
+  resolve([{ id: 'other', headers: {}, text: 'another account' }]);
+  await reading;
+  visible('welcome');
+  assert.ok($('conversation').hidden);
+  assert.equal($('thread-items').textContent, '');
+  assert.equal($('body').textContent, '');
+});
