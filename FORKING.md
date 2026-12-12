@@ -41,9 +41,10 @@ About Google's checks: with **External** in Testing, only the test users you lis
 ## 4. Put your client ID in
 Edit `site/app/config.js` in your fork (on GitHub, the pencil icon) and set your client ID:
 ```js
-window.GMAIL_CONFIG = { clientId: 'YOUR-ID.apps.googleusercontent.com' };
+window.GMAIL_CONFIG = { clientId: 'YOUR-ID.apps.googleusercontent.com', domain: null };
 ```
-**(coming)** A `domain` setting next to it: today the code lets in only accounts of one Workspace domain (this site's own); your copy will set its own domain, or none for any Google account. Until then, change `DOMAIN` in `site/app/gmail-session.mjs`.
+Set `domain` on the same line: `null` lets in any Google account whose email Google has verified (personal Gmail, or an External client); a domain such as `'example.org'` lets in only that Google Workspace domain. Left out, it keeps this site's own domain.
+Either way the page checks the account behind every new permission and refuses a different account until you sign out.
 
 **(coming)** A setup page at `/app/setup/` that checks your origin and client ID and writes this line for you.
 

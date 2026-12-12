@@ -127,7 +127,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     if (busy || current) return;
     const client = clients[$('client').value];
     if (!demo && !client) return;
-    const s = { demo, box: demo ? sample() : live({ clientId: client.clientId }) };
+    const s = { demo, box: demo ? sample() : live({ clientId: client.clientId, domain: config.domain }) };
     current = s;
     return action(s, async () => {
       await s.box.signIn();

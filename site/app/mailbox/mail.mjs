@@ -1,7 +1,7 @@
 // G28 provides the tool's only sign-in, Gmail API and MIME implementation.
 // The mailbox never grants access or sends a message automatically.
 import { createSession, messageText, SessionError } from '../gmail-session.mjs';
-import { USERINFO_URL } from '../vendor/g17/v0.4.0/index.mjs';
+import { USERINFO_URL } from '../vendor/g17/v0.5.0/index.mjs';
 
 export const MAX_BODY_BYTES = 24000;
 export const MAX_SUBJECT_BYTES = 240;
@@ -78,7 +78,7 @@ function bodyText(payload) {
   catch { return null; } // An unreadable part must not block the rest of a thread.
 }
 
-export function createMailbox({ clientId, env = {} } = {}) {
+export function createMailbox({ clientId, domain, env = {} } = {}) {
   let generation = 0;
   let sending = false;
   let authorising = false;
@@ -88,7 +88,7 @@ export function createMailbox({ clientId, env = {} } = {}) {
     // G17 checks the domain and verified address. Also pin this mailbox to
     // that address on every later grant, before G17 accepts the new account.
     const request = env.fetch || ((...args) => globalThis.fetch(...args));
-    const current = createSession({ clientId, env: {
+    const current = createSession({ clientId, domain, env: {
       ...env,
       async fetch(url, init) {
         const response = await request(url, { ...init, redirect: 'error', cache: 'no-store' });
