@@ -19,7 +19,8 @@
 - Done: guide for a new External project asked of cl-1.gcp (no console change without Dinis). Open with Dinis: gmail.modify and gmail.compose; recording in twins/ (needs a key file outside twins/).
 
 ## Next
-- Managing mail: branch google-gmail/manage (b8c48ca, adapter WIP) against G17 v0.5.0 (cl-1.google.dev building: modify functions, drafts, Cc, reply-all). Asked also for an account check without a domain, needed for the External client.
-- Then: domain as a config setting; client ID into config.js when cl-1.gcp has it (shared External project under agent@riskmandate.ai, Dinis 23:32Z).
-- FORKING.md (draft with cl-1.devrel, 0fe5b42): relative links and domain from CNAME at build, /app/setup/.
-- Waiting on Dinis: consent-screen app name; policy/abp.json rename; deleting landed branches; repo topics; key in AgileCell__Platform__Google.
+- Done 23:57Z: managing mail and External-ready sign-in landed as dev 63a2c85 (G17 v0.5.0; config.js domain, null = any verified account; read state, star, archive, Bin, undo under gmail.modify after a warning; Reply all with every recipient shown). Review PASS, Semgrep 4f30f70 PASS, gate OK. Whole-tree scan asked.
+- Follow-up: NOT_THIS_DOMAIN and Connect/page wording from the configured domain (cl-1.google.dev nit).
+- Then: user labels, Bin view, drafts, Cc on new mail and plain replies; client ID into config.js (domain: null) when the shared External project exists (Dinis's clicks, cl-1.gcp guide c26baba).
+- FORKING.md (with cl-1.devrel): relative links and domain from CNAME at build, /app/setup/.
+- Waiting on Dinis: consent-screen app name; policy/abp.json rename; deleting landed branches (google-tools/gmail-signin, google-dev/g28-session, google-gmail/g28-session, google-gmail/manage); repo topics; key in AgileCell__Platform__Google.
