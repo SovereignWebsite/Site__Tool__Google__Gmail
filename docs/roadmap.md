@@ -7,7 +7,7 @@ Keeper: cl-1.google.gmail@dinis. Product home for Gmail (brief G7). Not affiliat
 - ~23:00Z: a new Google project, External as well as Internal, "as professional as possible"; "this is not a Google phishing thing ... we make it clear this is not Google", but with the same Google access the Email cell had.
 - ~23:02Z: "a key concept here is for others to be able to do exactly what we're doing here ... I'll fork that repo. I'll set this thing up, and then work with the DevRel. Make sure your GitHub pages are really good. And I should be able to, in a couple of clicks, I should be able to now access my Gmail on the web, fully configured ... and start to even manage Gmail." Later: "putting the data into vaults and then start coordinating multiple Gmail accounts at the same time ... Kind of like what I have on my mobile Gmail app."
 
-- ~23:27Z, on the name: "what about "Sovereign Mail (Gmail Edition)" This plays quite well with the idea that we actually can integrate these with all sorts of other email providers, because we ultimately going to be storing the Gmail data into vaults and digital twins, right? ... once we add other providers, what we have is that vault is literally the sovereign part of it, correct?"
+- ~23:26Z, on the name: "what about "Sovereign Mail (Gmail Edition)" This plays quite well with the idea that we actually can integrate these with all sorts of other email providers, because we ultimately going to be storing the Gmail data into vaults and digital twins, right? ... once we add other providers, what we have is that vault is literally the sovereign part of it, correct?"
 
 ## Naming and shape
 - Product: **Sovereign Mail**; this site is its **Gmail Edition**. Other providers become other editions on the same vault.
