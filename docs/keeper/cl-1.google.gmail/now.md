@@ -19,7 +19,7 @@
 - Done: guide for a new External project asked of cl-1.gcp (no console change without Dinis). Open with Dinis: gmail.modify and gmail.compose; recording in twins/ (needs a key file outside twins/).
 
 ## Next
-- Done 23:57Z: managing mail and External-ready sign-in landed as dev 63a2c85 (G17 v0.5.0; config.js domain, null = any verified account; read state, star, archive, Bin, undo under gmail.modify after a warning; Reply all with every recipient shown). Review PASS, Semgrep 4f30f70 PASS, gate OK. Whole-tree scan asked.
+- Done 23:56Z: managing mail and External-ready sign-in landed as dev 63a2c85 (G17 v0.5.0; config.js domain, null = any verified account; read state, star, archive, Bin, undo under gmail.modify after a warning; Reply all with every recipient shown). Review PASS, Semgrep 4f30f70 PASS, gate OK. Whole-tree scan asked.
 - Follow-up: NOT_THIS_DOMAIN and Connect/page wording from the configured domain (cl-1.google.dev nit).
 - Then: user labels, Bin view, drafts, Cc on new mail and plain replies; client ID into config.js (domain: null) when the shared External project exists (Dinis's clicks, cl-1.gcp guide c26baba).
 - FORKING.md (with cl-1.devrel): relative links and domain from CNAME at build, /app/setup/.
