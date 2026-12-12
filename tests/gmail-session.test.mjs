@@ -45,4 +45,8 @@ function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = tru
 // memory only: the module never touches storage
 { const src = (await import('node:fs')).readFileSync(new URL('../site/app/gmail-session.mjs', import.meta.url), 'utf8');
   for (const w of ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', 'console.']) assert.ok(!src.includes(w), `gmail-session.mjs mentions ${w}`); }
+// a refused token on a later grant ends the held session too, so the page shows signed out
+{ const f = fake(); const s = createSession({ clientId: 'cid', env: f.env }); await s.signIn();
+  f.env.gis.initTokenClient = (c) => ({ requestAccessToken() { queueMicrotask(() => c.callback({ access_token: 'T2', expires_in: 3599, scope: `${c.scope} ${SCOPES.readonly}` })); } });
+  await assert.rejects(s.grant(['metadata']), /more access/); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['T2']); }
 console.log('gmail session tests passed');

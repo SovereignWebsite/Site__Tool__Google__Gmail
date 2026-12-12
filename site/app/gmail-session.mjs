@@ -46,6 +46,10 @@ export function createSession({ clientId = '', env = {} } = {}) {
   const send = async (url, init) => sendWith(token, url, init);
   // A token this module will not keep is revoked at Google, not just dropped (GM2).
   const revoke = (v) => { const g = gis(); return v && g?.revoke ? new Promise((ok) => g.revoke(v, () => ok())) : Promise.resolve(); };
+  // Revoking removes the app's whole grant for that account, so a session held for the same account ends too:
+  // forget it, so the page shows signed out (cl-1.google.dev note on d2d0587). A wrong account's token is revoked
+  // with revoke() alone and the held session stays.
+  const dropSameAccount = async (v) => { await revoke(v); token = null; wanted = new Set(); };
 
   function request(scopes) {
     if (!clientId) return Promise.reject(new SessionError(0, 'No Google client yet: this site runs in demo mode until the RiskMandate client is made.'));
@@ -60,9 +64,9 @@ export function createSession({ clientId = '', env = {} } = {}) {
           if (!r || r.error) return reject(new SessionError(401, OUTSIDE.test(`${r?.error} ${r?.error_description || ''}`) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `Sign-in refused: ${r?.error || 'no answer'}`));
           const granted = parse(r.scope);
           const extra = granted.filter((s) => !asked.includes(s));
-          if (extra.length) { await revoke(r.access_token); return reject(new SessionError(403, `Refused: Google returned more access than was asked (${extra.join(' ')}).`)); }
+          if (extra.length) { await dropSameAccount(r.access_token); return reject(new SessionError(403, `Refused: Google returned more access than was asked (${extra.join(' ')}).`)); }
           const missing = asked.filter((s) => !granted.includes(s));
-          if (missing.length) { await revoke(r.access_token); return reject(new SessionError(403, `Not granted: ${missing.join(' ')}`)); }
+          if (missing.length) { await dropSameAccount(r.access_token); return reject(new SessionError(403, `Not granted: ${missing.join(' ')}`)); }
           // The new token is checked on its own and only then replaces the one held (GM1).
           const held = { value: r.access_token, expires: now() + (Number(r.expires_in) || 0) * 1000, scopes: new Set(granted), email: '' };
           try {
