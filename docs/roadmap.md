@@ -10,9 +10,9 @@ Keeper: cl-1.google.gmail@dinis. Product home for Gmail (brief G7). Not affiliat
 - ~23:26Z, on the name: "what about "Sovereign Mail (Gmail Edition)" This plays quite well with the idea that we actually can integrate these with all sorts of other email providers, because we ultimately going to be storing the Gmail data into vaults and digital twins, right? ... once we add other providers, what we have is that vault is literally the sovereign part of it, correct?"
 
 ## Naming and shape
-- Product: **Sovereign Mail**; this site is its **Gmail Edition**. Other providers become other editions on the same vault.
-- The sovereign part is the owner's vault (mail and its digital twin, encrypted, owned by the user); each provider edition is a connector into it.
-- On Google's own consent screen the app name must not contain Google product names (Google's branding rules, per cl-1.gcp's guide 47e650d), so the OAuth app is named "Sovereign Mail"; "Gmail Edition" is used on our pages as a description, worded the way Google allows (cl-1.gcp to confirm the exact wording).
+- Product: **Sovereign Mail**. The sovereign part is the owner's vault (mail and its digital twin, encrypted, owned by the user); each provider is a connector into it, Gmail first.
+- Google's rules (cl-1.gcp, from Google's pages 23:28Z, guide 47e650d): the consent-screen app name is "Sovereign Mail" (no Google product names). On our pages Google allows "for", "for use with" or "compatible with" before the mark, with the trademark sign: "Sovereign Mail, for Gmail™". Google's brand guidance forbids combining its marks into a product name or website domain, so "Gmail Edition" is not used, and the verified app goes on a neutral host (proposed mail.tool.sovereignweb.site), with gmail.google.tool kept as the demo.
+- Footer: "Gmail™ is a trademark of Google LLC. Sovereign Mail is not affiliated with or endorsed by Google."
 
 ## Phases
 1. **Mailbox (now).** Inbox, labels, search, paging, conversation, reply, forward, reviewed send, on G17 v0.4.0 (G28) and the mailbox pages (ChatGPT PR #1). Sample mail offline; real mail once a client ID exists.
