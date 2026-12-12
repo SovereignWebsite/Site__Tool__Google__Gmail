@@ -23,8 +23,9 @@ export const NOT_THIS_DOMAIN = `This tool works only with ${DOMAIN} Google accou
 const ALLOWED = new Set(Object.values(SCOPES));
 const ALIASES = { 'https://www.googleapis.com/auth/userinfo.email': SCOPES.email, 'https://www.googleapis.com/auth/userinfo.profile': SCOPES.profile };
 const parse = (s) => String(s || '').split(/\s+/).filter(Boolean).map((x) => ALIASES[x] || x);
-// Google's words when an Internal client refuses an outside account (not yet seen live; matched loosely).
-const OUTSIDE = /org_internal|admin_policy_enforced|access_denied|not allowed|organi[sz]ation/i;
+// Google's codes when an Internal client refuses an outside account (not yet seen live). access_denied is not one of
+// them: it also means the person pressed Cancel (cl-1.google.dev GM3).
+const OUTSIDE = /org_internal|admin_policy_enforced/i;
 
 export class SessionError extends Error { constructor(status, message) { super(message); this.name = 'SessionError'; this.status = status; } }
 
@@ -35,13 +36,16 @@ export function createSession({ clientId = '', env = {} } = {}) {
   let token = null; // { value, expires, scopes:Set, email }
   let wanted = new Set();
 
-  async function send(url, init = {}) {
+  function sendWith(t, url, init = {}) {
     const u = new URL(url);
     if (u.protocol !== 'https:' || !TOKEN_HOSTS.includes(u.hostname)) throw new SessionError(0, `refused: the token is never sent to ${u.origin}`);
-    if (!token || token.expires <= now()) throw new SessionError(401, 'not signed in, or the sign-in has ended (they last an hour)');
-    const headers = new Headers(init.headers || {}); headers.set('Authorization', `Bearer ${token.value}`);
+    if (!t || t.expires <= now()) throw new SessionError(401, 'not signed in, or the sign-in has ended (they last an hour)');
+    const headers = new Headers(init.headers || {}); headers.set('Authorization', `Bearer ${t.value}`);
     return doFetch(u.href, { ...init, headers, referrerPolicy: 'no-referrer', credentials: 'omit' });
   }
+  const send = async (url, init) => sendWith(token, url, init);
+  // A token this module will not keep is revoked at Google, not just dropped (GM2).
+  const revoke = (v) => { const g = gis(); return v && g?.revoke ? new Promise((ok) => g.revoke(v, () => ok())) : Promise.resolve(); };
 
   function request(scopes) {
     if (!clientId) return Promise.reject(new SessionError(0, 'No Google client yet: this site runs in demo mode until the RiskMandate client is made.'));
@@ -53,20 +57,22 @@ export function createSession({ clientId = '', env = {} } = {}) {
       const client = g.initTokenClient({
         client_id: clientId, scope: asked.join(' '), include_granted_scopes: false, hd: DOMAIN,
         callback: async (r) => {
-          if (!r || r.error) return reject(new SessionError(401, OUTSIDE.test(`${r?.error} ${r?.error_description || ''}`) ? NOT_THIS_DOMAIN : `Sign-in refused: ${r?.error || 'no answer'}`));
+          if (!r || r.error) return reject(new SessionError(401, OUTSIDE.test(`${r?.error} ${r?.error_description || ''}`) ? NOT_THIS_DOMAIN : r?.error === 'access_denied' ? 'Sign-in was cancelled, or Google refused it.' : `Sign-in refused: ${r?.error || 'no answer'}`));
           const granted = parse(r.scope);
           const extra = granted.filter((s) => !asked.includes(s));
-          if (extra.length) return reject(new SessionError(403, `Refused: Google returned more access than was asked (${extra.join(' ')}).`));
+          if (extra.length) { await revoke(r.access_token); return reject(new SessionError(403, `Refused: Google returned more access than was asked (${extra.join(' ')}).`)); }
           const missing = asked.filter((s) => !granted.includes(s));
-          if (missing.length) return reject(new SessionError(403, `Not granted: ${missing.join(' ')}`));
+          if (missing.length) { await revoke(r.access_token); return reject(new SessionError(403, `Not granted: ${missing.join(' ')}`)); }
+          // The new token is checked on its own and only then replaces the one held (GM1).
           const held = { value: r.access_token, expires: now() + (Number(r.expires_in) || 0) * 1000, scopes: new Set(granted), email: '' };
-          token = held;
           try {
-            const me = await (await send('https://openidconnect.googleapis.com/v1/userinfo')).json();
+            const me = await (await sendWith(held, 'https://openidconnect.googleapis.com/v1/userinfo')).json();
             const email = String(me.email || '').toLowerCase();
-            if (!email.endsWith('@' + DOMAIN) || me.email_verified === false) { await forget(); return reject(new SessionError(403, NOT_THIS_DOMAIN)); }
+            const ok = email.endsWith('@' + DOMAIN) && me.email_verified === true && (me.hd === undefined || me.hd === DOMAIN); // GM4
+            if (!ok) { await revoke(held.value); return reject(new SessionError(403, NOT_THIS_DOMAIN)); }
             held.email = email;
-          } catch (e) { await forget(); return reject(e instanceof SessionError ? e : new SessionError(0, 'Could not check which account signed in.')); }
+          } catch (e) { await revoke(held.value); return reject(e instanceof SessionError ? e : new SessionError(0, 'Could not check which account signed in.')); }
+          token = held;
           wanted = new Set(asked);
           resolve({ email: held.email, scopes: granted });
         },
@@ -76,7 +82,7 @@ export function createSession({ clientId = '', env = {} } = {}) {
     });
   }
 
-  async function forget() { const t = token?.value; token = null; wanted = new Set(); const g = gis(); if (t && g?.revoke) await new Promise((ok) => g.revoke(t, () => ok())); }
+  async function forget() { const t = token?.value; token = null; wanted = new Set(); await revoke(t); }
 
   return {
     signIn: () => request(SIGN_IN_SCOPES),
