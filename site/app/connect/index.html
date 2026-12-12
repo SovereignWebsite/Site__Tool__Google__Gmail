@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://gmail.googleapis.com https://openidconnect.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/app/core/tool.css">
+<title>Connect · Sovereign Website mail</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sovereign Website mail, a variation of Gmail">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://gmail.google.tool.sovereignweb.site/app/connect/">
+<meta property="og:title" content="Connect · Sovereign Website mail">
+<meta property="og:description" content="Connect your riskmandate.ai Google account to the Gmail tool: one permission per feature, token in memory only. Not affiliated with or endorsed by Google.">
+<meta property="og:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sovereign Website mail, a variation of Gmail">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Connect · Sovereign Website mail">
+<meta name="twitter:description" content="Connect your riskmandate.ai Google account to the Gmail tool: one permission per feature, token in memory only. Not affiliated with or endorsed by Google.">
+<meta name="twitter:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://gmail.google.tool.sovereignweb.site/app/connect/">
+<meta name="description" content="Connect your riskmandate.ai Google account to the Gmail tool: one permission per feature, token in memory only. Not affiliated with or endorsed by Google.">
+</head>
+<body>
+<header class="bar">
+  <h1 class="brand-h1"><a class="brand" href="/">Sovereign Website mail <span class="muted">Connect</span></a></h1>
+  <nav class="links" aria-label="This site"><a href="/app/connect/">Connect</a> <a href="/designs/">Designs</a> <a href="/privacy/">Privacy</a> <a href="/terms/">Terms</a></nav>
+</header>
+<main id="main" class="doc">
+<h2>Connect your Google account</h2>
+<p>Only <code>riskmandate.ai</code> accounts, for now. Your token stays in this page's memory: reloading or leaving the page signs you out. Each button asks Google for one permission, only when you press it. <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a>. Not affiliated with or endorsed by Google.</p>
+<p id="notready" class="demo-banner" role="note" hidden><strong>Not connected to Google yet.</strong> This site's Google client has not been made, so sign-in is off. The <a href="/designs/">designs</a> run in demo mode on a synthetic mailbox meanwhile.</p>
+<p class="actions">
+  <button id="signin" type="button" class="primary">Sign in with Google</button>
+  <button id="signout" type="button" hidden>Sign out</button>
+</p>
+<p id="who" role="status" aria-live="polite"></p>
+<h3>Permissions, one per feature</h3>
+<ul class="grants">
+  <li><button id="g-metadata" type="button" disabled>Allow reading labels and headers</button> <code>gmail.metadata</code></li>
+  <li><button id="g-readonly" type="button" disabled>Allow reading messages</button> <code>gmail.readonly</code></li>
+  <li><button id="g-send" type="button" disabled>Allow sending</button> <code>gmail.send</code></li>
+</ul>
+<h3>Check</h3>
+<p><button id="inbox" type="button" disabled>Count my inbox</button></p>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script src="/app/config.js"></script>
+<script type="module" src="./connect.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
+</body>
+</html>

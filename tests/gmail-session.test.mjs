@@ -1,0 +1,37 @@
+// Tests for site/app/gmail-session.mjs with a fake Google (no network). Run: node tests/gmail-session.test.mjs
+// Brief G8-G9 acceptance 5: refuse a token wider than asked; an outside account gets a plain message, not an error page.
+import assert from 'node:assert/strict';
+const { createSession, SCOPES, SIGN_IN_SCOPES, NOT_THIS_DOMAIN, TOKEN_HOSTS } = await import('../site/app/gmail-session.mjs');
+const id = SIGN_IN_SCOPES.join(' ');
+function fake({ scope, error, email = 'dinis@riskmandate.ai', verified = true } = {}) {
+  const asks = [], calls = [], revoked = [];
+  const gis = { initTokenClient(c) { asks.push(c); return { requestAccessToken() { queueMicrotask(() => c.callback(error ? { error } : { access_token: 'TOKEN', expires_in: 3599, scope: scope ?? c.scope })); } }; }, revoke(t, cb) { revoked.push(t); cb(); } };
+  const fetch = async (url, init) => { calls.push({ url, init }); if (url.includes('userinfo')) return { ok: true, json: async () => ({ email, email_verified: verified }) }; return { ok: true, json: async () => ({ messagesTotal: 3, messagesUnread: 1 }) }; };
+  return { env: { gis, fetch }, asks, calls, revoked };
+}
+// no client: plain refusal, no Google call
+{ const f = fake(); const s = createSession({ env: f.env }); await assert.rejects(s.signIn(), /demo mode/); assert.equal(f.asks.length, 0); }
+// sign in: identity scopes only, no include_granted_scopes, hd hint
+{ const f = fake(); const s = createSession({ clientId: 'cid', env: f.env }); const r = await s.signIn();
+  assert.equal(r.email, 'dinis@riskmandate.ai'); assert.equal(f.asks[0].scope, id); assert.equal(f.asks[0].include_granted_scopes, false); assert.equal(f.asks[0].hd, 'riskmandate.ai');
+  assert.equal(f.calls[0].init.headers.get('Authorization'), 'Bearer TOKEN'); assert.equal(f.calls[0].init.credentials, 'omit'); assert.equal(f.calls[0].init.referrerPolicy, 'no-referrer');
+  // incremental: one feature at a time, union with what is held
+  await s.grant(['metadata']); assert.equal(f.asks[1].scope, `${id} ${SCOPES.metadata}`); assert.ok(s.has('metadata')); assert.ok(!s.has('send'));
+  await s.grant(['send']); assert.equal(f.asks[2].scope, `${id} ${SCOPES.metadata} ${SCOPES.send}`);
+  // token only to Google's hosts
+  await assert.rejects(s.fetch('https://evil.example/x'), /never sent/); await assert.rejects(s.fetch('http://gmail.googleapis.com/x'), /never sent/);
+  assert.deepEqual([...TOKEN_HOSTS].sort(), ['gmail.googleapis.com', 'openidconnect.googleapis.com']);
+  await s.signOut(); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['TOKEN']); }
+// a wider token is refused and nothing is held
+{ const f = fake({ scope: `${id} ${SCOPES.readonly}` }); const s = createSession({ clientId: 'cid', env: f.env });
+  await assert.rejects(s.signIn(), /more access than was asked/); assert.equal(s.isSignedIn(), false); }
+// an outside account: Google's refusal and our own check both give the plain message
+{ const f = fake({ error: 'access_denied' }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), (e) => e.message === NOT_THIS_DOMAIN); }
+{ const f = fake({ email: 'someone@gmail.com' }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), (e) => e.message === NOT_THIS_DOMAIN); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['TOKEN']); }
+{ const f = fake({ email: 'x@riskmandate.ai.evil.example' }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), (e) => e.message === NOT_THIS_DOMAIN); }
+// a scope off the list is refused before Google is asked
+{ const f = fake(); const s = createSession({ clientId: 'cid', env: f.env }); await s.signIn(); await assert.rejects(s.grant(['https://mail.google.com/']), /not allowed/); assert.equal(f.asks.length, 1); }
+// memory only: the module never touches storage
+{ const src = (await import('node:fs')).readFileSync(new URL('../site/app/gmail-session.mjs', import.meta.url), 'utf8');
+  for (const w of ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', 'console.']) assert.ok(!src.includes(w), `gmail-session.mjs mentions ${w}`); }
+console.log('gmail session tests passed');
