@@ -42,7 +42,8 @@
 <h3>Permissions, one per feature</h3>
 <ul class="grants">
   <li><button id="g-metadata" type="button" disabled>Allow reading labels and headers</button> <code>gmail.metadata</code></li>
-  <li><button id="g-readonly" type="button" disabled>Allow reading messages</button> <code>gmail.readonly</code></li>
+  <li><button id="g-readonly" type="button" disabled aria-describedby="readonly-note">Allow reading messages</button> <code>gmail.readonly</code>
+    <p id="readonly-note">Reading messages lets this page read your whole mailbox, not only the message you open or the search you run. Google offers no narrower permission. Ask for it only when you want to open or search mail.</p></li>
   <li><button id="g-send" type="button" disabled>Allow sending</button> <code>gmail.send</code></li>
 </ul>
 <h3>Check</h3>
