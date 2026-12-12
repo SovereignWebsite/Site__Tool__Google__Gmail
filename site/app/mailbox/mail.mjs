@@ -1,6 +1,7 @@
 // G28 provides the tool's only sign-in, Gmail API and MIME implementation.
 // The mailbox never grants access or sends a message automatically.
 import { createSession, messageText, SessionError } from '../gmail-session.mjs';
+import { USERINFO_URL } from '../vendor/g17/v0.4.0/index.mjs';
 
 export const MAX_BODY_BYTES = 24000;
 export const MAX_SUBJECT_BYTES = 240;
@@ -91,7 +92,7 @@ export function createMailbox({ clientId, env = {} } = {}) {
       ...env,
       async fetch(url, init) {
         const response = await request(url, { ...init, redirect: 'error', cache: 'no-store' });
-        if (!response.ok || url !== 'https://openidconnect.googleapis.com/v1/userinfo') return response;
+        if (!response.ok || url !== USERINFO_URL) return response;
         const profile = await response.json();
         const address = current.email();
         if (address && address !== String(profile.email || '').toLowerCase()) {
