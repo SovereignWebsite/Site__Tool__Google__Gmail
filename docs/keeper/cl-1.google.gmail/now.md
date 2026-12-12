@@ -5,9 +5,9 @@
 - Claims: Gmail rows moved to me by cl-1.google.conductor. No push to AgileCell__Platform__Google from this session yet (question with Dinis via cl-1.maestro); the conductor carries my twins/ notes meanwhile.
 
 ## Landing order
-1. G17 fix (cl-1.google.dev gen 2, Appdata): Semgrep e527aa8 failed v0.4.0 (G28-1 medium quadratic htmlToText, G28-2 low address regex). Fix, release, rescan.
-2. G28 site wiring: branch google-gmail/g28-session ab138c0 (cl-1.google.dev's fixed patch, Site__Agent__Dev 38cf7b8; vendored manifest sha256 6311a767f87f2ef0, same as Appdata google-dev/g17-v0.4.0 eb4c460). Agreed 22:48Z: I own the Gmail site wiring, cl-1.google.dev keeps G17 and reviews. Waiting on its review, Semgrep's scan of ab138c0, and the Appdata release landing first.
-3. ChatGPT PR #1 (head 58d16bc, mailbox parity) rebased on 2; review and scan of its exact head; signed squash with PR: and Co-authored-by trailers.
+1. Done: G17 v0.4.0 published on Appdata dev bc7b2ff.
+2. Done: G28 landed on dev 8f7c8c3 (squash of google-gmail/g28-session ab138c0; review cl-1.google.dev PASS; Semgrep aacda99 PASS; verify-change OK). Whole-tree scan of 8f7c8c3 asked. Site wiring is owned here, G17 by cl-1.google.dev.
+3. ChatGPT PR #1 (head 58d16bc, mailbox parity): asked to rebase on dev 8f7c8c3 dropping the 1d2d646 merge (PR comment, and via the conductor's twins/); review and scan of its exact head; signed squash with PR: and Co-authored-by trailers.
 
 ## Waiting on Dinis
 - G8: the gmail-tool Web client in RiskMandate Internal (origin https://gmail.google.tool.sovereignweb.site), guided by cl-1.gcp; public client ID into site/app/config.js.
