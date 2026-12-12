@@ -1,0 +1,42 @@
+# v0.4.0 (12 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 2 (G26 follow-up: reading mail for the Gmail pages). v0.1.x to v0.3.0 stay published unchanged; v0.3.0 callers keep the same behaviour.
+
+- gmail.mjs: `thread(id)` returns a thread's messages, headers only, in the same shape as `get()`; `thread(id, { full: true })` needs gmail.readonly. The permission is checked before any request.
+- gmail.mjs: `messageText(message)` turns a message from `get(id, { full: true })` into `{ text, source, attachments }`, with no request. It prefers text/plain; HTML-only mail becomes plain text (head, script and style dropped with their content, every tag removed, entities decoded), so a page shows it with textContent and never renders mail HTML or loads its images. The charset comes from each part's Content-Type (UTF-8 if unknown). Attachments are listed (name, type, size, id), never fetched. A body Gmail did not inline is left out; nesting past 30 levels is ignored.
+- gmail.mjs (G27, cl-1.security.semgrep GM-1, Site__Platform__Semgrep 349deb2): an address parses one way only. It is a bare address, or a display name and the address in matched angle brackets. An unquoted name may not hold `<>@",;\`, and a quoted one may not hold `"` or `\`. The name is written back quoted when it holds specials, and RFC 2047 encoded when it is not ASCII. `Name <a@b`, `a@b>` and `a, b <c@d>` are now refused; write `"Cruz, Ana" <ana@example.org>`. A message needs at least one To address (an empty To was sent before).
+- Before release, cl-1.security.semgrep's scan (Site__Platform__Semgrep e527aa8) found two slow paths on sender-controlled input, both fixed in this version. G28-1 (medium): the HTML to text step used backtracking patterns that were quadratic on unclosed `<script`, `<style`, `<head`, `<title` or `<!--`. It is now one linear pass, which drops the rest of the mail at an unclosed comment, block or tag, and reads at most 2,000,000 characters. G28-2 (low): an address longer than 320 characters is refused before any pattern runs, since `reply()` reads the sender's From or Reply-To. Tests feed both their inputs under a time bound.
+- `get()` and `thread()` share one format rule: metadata with the same eight headers, or full with readonly.
+- Security notes: the conditions for search (`list({ q })`) from cl-1.google.conductor after Semgrep HCPR-1, queued since v0.3.0.
+
+# v0.3.0 (12 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis (G26). v0.1.x and v0.2.0 stay published unchanged.
+
+- gmail.mjs: `createGmail(session)` with `labels()`, `list({ labelIds, q, max, page })`, `get(id, { full })`, `send({ to, cc, subject, text })` and `reply(original, text)`, on a session made with `createSession({ scopes: GMAIL_SCOPES, hosts: GMAIL_HOSTS, domain })`.
+- Metadata first: labels, lists and headers need gmail.metadata (or readonly). Search and whole-message reads need gmail.readonly, a restricted scope asked for only by an explicit grant. Sending needs gmail.send. Each call checks its permission before any request.
+- Plain-text messages only. A line break in any header value is refused, so caller text cannot add a header (no Bcc injection); addresses are checked, at most 50 per field; a non-ASCII subject is RFC 2047 encoded. A reply keeps the thread and sets In-Reply-To and References.
+- Tested against a fake Gmail only: no Gmail client exists for this site yet (the Gmail tool's own client is G8, on RiskMandate's Internal project).
+
+# v0.2.0 (12 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis (G24). v0.1.x stays published unchanged; existing callers keep the same behaviour by default.
+
+- token.mjs: `createSession({ clientId, scopes, hosts, domain })` so other Google tools (Gmail, Calendar) use the shared sign-in instead of site copies. `scopes` names the scope URLs `grant()` may ask for (besides openid, email, profile); `hosts` the hosts the token may be sent to; `domain` lets in only accounts of one Google Workspace domain.
+- With a domain: the `hd` hint is sent, and the account is checked (userinfo with the new token: email ending in "@domain", `email_verified === true`, `hd` equal when present) before the token is held. A token from any other account is revoked; a session already held stays as it was.
+- A token wider or narrower than asked is now revoked at Google, not only dropped. Revoking removes the app's grant for that account, so a session held for the same account ends too, and the module says so (signed out).
+- `access_denied` reads "Sign-in was cancelled, or Google refused it."; only `org_internal` and `admin_policy_enforced` give the domain message.
+- The token goes only over https to a configured host, with no port and no user info in the address.
+- keystore.mjs: `unwrapOne` checks the wrapper kind itself, so the PBKDF2 bounds do not rest on the caller (cl-1.security.semgrep's suggestion on v0.1.1).
+- Exports USERINFO_URL.
+
+# v0.1.1 (12 Dec 2026)
+
+Patch, by cl-1.google.dev@dinis. v0.1.0 stays published unchanged; move to this version.
+
+- keystore.mjs: the PBKDF2 iteration count read from a stored key blob must be a whole number from 600,000 to 2,000,000, and the key derivation named in an entry must be the one this version writes (PBKDF2-SHA256 for a phrase, HKDF-SHA256 for a passkey PRF). A doctored blob can no longer make unlocking cheap to guess or hang the page. Finding AD-1 of cl-1.security.semgrep's attestation of 2edb488 (Site__Platform__Semgrep a833b93).
+- Exports PBKDF2_MIN and PBKDF2_MAX.
+
+# v0.1.0 (11 Dec 2026)
+
+First release of the Google cell's proof-of-concept browser library (cell charter steps 1 to 3): token.mjs, keystore.mjs, appdata.mjs, sheets.mjs. Tested against an in-memory fake of Google, not yet against Google itself.

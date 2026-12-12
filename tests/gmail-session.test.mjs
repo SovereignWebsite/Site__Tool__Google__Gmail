@@ -1,7 +1,9 @@
 // Tests for site/app/gmail-session.mjs with a fake Google (no network). Run: node tests/gmail-session.test.mjs
 // Brief G8-G9 acceptance 5: refuse a token wider than asked; an outside account gets a plain message, not an error page.
 import assert from 'node:assert/strict';
-const { createSession, SCOPES, SIGN_IN_SCOPES, NOT_THIS_DOMAIN, TOKEN_HOSTS } = await import('../site/app/gmail-session.mjs');
+const { createSession, SCOPES, SIGN_IN_SCOPES, NOT_THIS_DOMAIN, TOKEN_HOSTS, G17_VERSION } = await import('../site/app/gmail-session.mjs');
+// G28: the session is G17's (vendored v0.4.0), not a copy in this site.
+assert.equal(G17_VERSION, 'v0.4.0');
 const id = SIGN_IN_SCOPES.join(' ');
 function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = true, hd } = {}) {
   const asks = [], calls = [], revoked = [];
@@ -20,13 +22,14 @@ function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = tru
   await s.grant(['send']); assert.equal(f.asks[2].scope, `${id} ${SCOPES.metadata} ${SCOPES.send}`);
   // token only to Google's hosts
   await assert.rejects(s.fetch('https://evil.example/x'), /never sent/); await assert.rejects(s.fetch('http://gmail.googleapis.com/x'), /never sent/);
-  assert.deepEqual([...TOKEN_HOSTS].sort(), ['gmail.googleapis.com', 'openidconnect.googleapis.com']);
+  // the Gmail API host only; G17 lets the userinfo host carry the token for the account check alone
+  assert.deepEqual([...TOKEN_HOSTS], ['gmail.googleapis.com']); await assert.rejects(s.fetch('https://openidconnect.googleapis.com/v1/userinfo'), /never sent/);
   await s.signOut(); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['TOKEN']); }
 // a wider token is refused, revoked, and nothing is held (GM2)
 { const f = fake({ scope: `${id} ${SCOPES.readonly}` }); const s = createSession({ clientId: 'cid', env: f.env });
   await assert.rejects(s.signIn(), /more access than was asked/); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['TOKEN']); }
 // a narrower token is refused and revoked too
-{ const f = fake({ scope: SCOPES.openid }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), /Not granted/); assert.deepEqual(f.revoked, ['TOKEN']); }
+{ const f = fake({ scope: SCOPES.openid }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), /not granted/i); assert.deepEqual(f.revoked, ['TOKEN']); }
 // an outside account: Google's Internal refusal and our own check both give the plain message
 { const f = fake({ error: 'org_internal' }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), (e) => e.message === NOT_THIS_DOMAIN); }
 // Cancel is not "wrong account" (GM3)
@@ -42,6 +45,18 @@ function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = tru
 { const f = fake({ email: 'x@riskmandate.ai.evil.example' }); const s = createSession({ clientId: 'cid', env: f.env }); await assert.rejects(s.signIn(), (e) => e.message === NOT_THIS_DOMAIN); }
 // a scope off the list is refused before Google is asked
 { const f = fake(); const s = createSession({ clientId: 'cid', env: f.env }); await s.signIn(); await assert.rejects(s.grant(['https://mail.google.com/']), /not allowed/); assert.equal(f.asks.length, 1); }
+// G28: Gmail calls come from G17's createGmail on the same session, with its permission checks
+{ const f = fake(); const s = createSession({ clientId: 'cid', env: f.env }); await s.signIn();
+  await assert.rejects(s.gmail.labels(), /needs Gmail permission/); const before = f.calls.length;
+  await s.grant(['metadata']); const n = f.calls.length; assert.ok(n > before);
+  await assert.rejects(s.gmail.get('m1', { full: true }), /needs Gmail permission: readonly/); assert.equal(f.calls.length, n);
+  assert.equal(typeof s.gmail.thread, 'function'); }
+// the module builds no token client of its own
+{ const src = (await import('node:fs')).readFileSync(new URL('../site/app/gmail-session.mjs', import.meta.url), 'utf8');
+  for (const w of ['initTokenClient', 'Authorization', 'fetch(']) assert.ok(!src.includes(w), `gmail-session.mjs has ${w}: the session must be G17's`); }
+// brief G8 AC-R2: before the readonly grant the page says it lets the page read the whole mailbox
+{ const html = (await import('node:fs')).readFileSync(new URL('../site/app/connect/index.html', import.meta.url), 'utf8');
+  const at = html.indexOf('id="g-readonly"'); assert.ok(at > 0); assert.match(html.slice(Math.max(0, at - 600), at + 400), /whole mailbox/); }
 // memory only: the module never touches storage
 { const src = (await import('node:fs')).readFileSync(new URL('../site/app/gmail-session.mjs', import.meta.url), 'utf8');
   for (const w of ['localStorage', 'sessionStorage', 'indexedDB', 'document.cookie', 'console.']) assert.ok(!src.includes(w), `gmail-session.mjs mentions ${w}`); }
