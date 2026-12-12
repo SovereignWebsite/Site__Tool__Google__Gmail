@@ -168,6 +168,22 @@ export function createMailbox({ clientId, env = {} } = {}) {
     return { messages, next: result.next };
   }
 
+  const LABEL = /^(?:INBOX|UNREAD|STARRED|IMPORTANT|SPAM|Label_[A-Za-z0-9_-]{1,64})$/;
+  function labelChange(add, remove) {
+    const ok = (list) => Array.isArray(list) && list.length <= 10 && list.every((l) => typeof l === 'string' && LABEL.test(l));
+    if (!ok(add) || !ok(remove) || add.some((l) => remove.includes(l))) throw new Error('Not a label change this page makes.');
+    return { add: [...add], remove: [...remove] };
+  }
+  async function change(message, operation) {
+    const start = generation;
+    requireCurrent(start);
+    if (owners.get(message) !== start) throw new Error('Reopen the message in this account before changing it.');
+    if (!session.has('modify')) throw new Error('Allow mailbox changes first.');
+    const result = await operation(message.id);
+    requireCurrent(start);
+    return result;
+  }
+
   async function deliver(operation) {
     requireCurrent(generation);
     if (sending) throw new Error('A message is already being sent.');
@@ -190,7 +206,7 @@ export function createMailbox({ clientId, env = {} } = {}) {
     },
     async grant(name) {
       requireCurrent(generation);
-      if (!['metadata', 'readonly', 'send'].includes(name)) throw new Error('Unknown Gmail permission.');
+      if (!['metadata', 'readonly', 'send', 'modify'].includes(name)) throw new Error('Unknown Gmail permission.');
       return authorise(name);
     },
     async labels() {
@@ -203,6 +219,11 @@ export function createMailbox({ clientId, env = {} } = {}) {
     list, thread,
     get: (id) => read(id, true, generation),
     send: (draft) => deliver(() => session.gmail.send(validateDraft(draft))),
+    // Managing mail (G17 v0.5.0, gmail.modify; Dinis 23:32Z). Only on a message opened in this sign-in,
+    // only Gmail's own system labels or a label id from labels(), never permanent delete.
+    setLabels: (message, { add = [], remove = [] } = {}) => change(message, (id) => session.gmail.modifyLabels(id, labelChange(add, remove))),
+    trash: (message) => change(message, (id) => session.gmail.trash(id)),
+    untrash: (message) => change(message, (id) => session.gmail.untrash(id)),
     reply: (original, text) => deliver(() => {
       if (owners.get(original) !== generation) throw new Error('Reopen the message in this account before replying.');
       const target = replyTarget(original);

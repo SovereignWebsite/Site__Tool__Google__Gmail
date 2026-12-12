@@ -61,7 +61,7 @@ test('identity, headers and text require explicit grants, with no automatic upgr
   await assert.rejects(mailbox.grant('readonly'), /Sign in/);
   await mailbox.signIn();
   assert.equal(asks[0].scope, SIGN_IN_SCOPES.join(' '));
-  await assert.rejects(mailbox.grant('modify'), /Unknown Gmail/);
+  await assert.rejects(mailbox.grant('compose'), /Unknown Gmail/);
   await assert.rejects(mailbox.labels(), /permission/);
   await assert.rejects(mailbox.list(), /permission/);
   assert.equal(calls.length, 0);
