@@ -71,3 +71,7 @@ dd { margin:0 }
   .tools button { padding:.5rem .65rem }
   #welcome { margin-top:1.6rem }
 }
+#thread-items { padding-left:1.6rem; margin-bottom:0 }
+#thread-items li { margin-top:1rem; padding:1rem; background:var(--well); border-radius:var(--r-s) }
+#thread-items p { font-size:.9rem }
+.thread-body { margin-top:1rem; white-space:pre-wrap; line-height:1.65; unicode-bidi:plaintext }

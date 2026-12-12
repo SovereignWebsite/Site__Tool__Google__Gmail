@@ -73,7 +73,15 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     for (const id of ['review-from', 'review-to', 'review-subject', 'review-text', 'instructions']) set(id);
     $('send').hidden = true;
   }
+  function collapseThread() {
+    $('conversation').hidden = true;
+    $('thread').setAttribute('aria-expanded', 'false');
+    set('thread', 'Show conversation');
+    set('thread-title', 'Conversation');
+    set('thread-items');
+  }
   function clearReader() {
+    collapseThread();
     for (const id of ['subject', 'body', 'from', 'recipients', 'cc', 'date']) set(id);
   }
   function reset(message = '') {
@@ -160,7 +168,17 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   });
 
   async function grant(s, scope) {
-    if (!s.box.has(scope)) await s.box.grant(scope);
+    if (!s.box.has(scope)) {
+      try { await s.box.grant(scope); }
+      catch (error) {
+        // A cancelled permission popup also carries status 401 in G17.
+        // Preserve the existing session only if its owner and expiry still match.
+        if (error.status === 401 && s.box.isSignedIn() && s.box.email() === s.email) {
+          throw new Error(error.message, { cause: error });
+        }
+        throw error;
+      }
+    }
     check(s);
     if (!s.box.has(scope)) throw new Error('The requested permission was not granted.');
   }
@@ -254,11 +272,43 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('date', h.date);
     set('cc', h.cc);
     $('cc-label').hidden = $('cc').hidden = !h.cc;
-    set('body', message.text ?? 'There is no inline plain text to display. Open the original in Gmail to read it.');
+    set('body', message.text || 'There is no readable text to display. Open the original in Gmail to read it.');
+    $('thread').hidden = !message.threadId;
     $('forward').disabled = !message.text;
     show('reader', 'subject');
     print();
   }
+  // Loading related messages is a separate action, never part of opening a row.
+  // The original object remains the sole reply target throughout.
+  bind('thread', async (s) => {
+    if (!$('conversation').hidden) {
+      collapseThread();
+      pendingFocus = $('thread');
+      return;
+    }
+    print('Loading conversation…');
+    const messages = await s.box.thread(s.open.threadId);
+    check(s);
+    set('thread-title', 'Conversation · ' + messages.length + (messages.length === 1 ? ' message' : ' messages'));
+    for (const item of messages) {
+      const row = element('li', '');
+      if (item.id === s.open.id) {
+        row.append(element('strong', 'Selected message shown above'));
+      } else {
+        const { from, to, date, subject } = item.headers;
+        row.append(element('strong', subject || '(No subject)'),
+          element('p', 'From ' + (from || 'unknown sender') + ' · To ' + (to || 'unknown recipient')),
+          element('p', date || '', 'muted small'),
+          element('div', item.text || 'No readable text in this message.', 'thread-body'));
+      }
+      $('thread-items').append(row);
+    }
+    $('conversation').hidden = false;
+    $('thread').setAttribute('aria-expanded', 'true');
+    set('thread', 'Hide conversation');
+    pendingFocus = $('thread-title');
+    print();
+  });
   function back(s) {
     s.open = null;
     clearReader();

@@ -61,6 +61,8 @@ h2{font-size:1.25rem;margin:2rem 0 .5rem}ol,ul.plain{color:var(--muted);padding-
 pre{background:rgba(127,127,127,.1);padding:.8rem 1rem;border-radius:6px;white-space:pre-wrap;font-size:.9rem;color:var(--fg)}
 code{font-size:.9em}main a,main code{overflow-wrap:anywhere}
 @media (max-width:599px){footer,.family-credit,.family,.site-links{font-size:15px}}
+.mail-start{display:inline-flex;gap:1rem;align-items:center;border-radius:.65rem;padding:.72rem 1.2rem;background:var(--accent);color:var(--bg);text-decoration:none;font-weight:700}
+.mail-start:hover{text-decoration:underline}
 </style>
 </head>
 <body>
@@ -68,7 +70,8 @@ code{font-size:.9em}main a,main code{overflow-wrap:anywhere}
 <details class="family-credit">
   <summary>Sovereign Website</summary>
   <ul>
-    <li><a href="/start/">Start here</a></li>
+    <li><a href="/app/mailbox/">Mailbox</a>
+    <a href="/start/">Start here</a></li>
     <li><a href="/agents/">Use with your AI</a></li>
     <li class="family-gap"><a href="/admin/">How this site was made</a></li>
     <li><a href="https://sovereignwebsite.ai/">Sovereign Website</a></li>
@@ -92,16 +95,18 @@ code{font-size:.9em}main a,main code{overflow-wrap:anywhere}
 <main id="main">
 <div class="mark">gmail.google.tool.sovereignweb.site</div>
 <h1>Sovereign Website mail, a variation of Gmail</h1>
-<p>A Sovereign Website tool, a variation of Gmail: read and send your mail in your browser with your own Google sign-in, demo on synthetic mail. Not affiliated with or endorsed by Google.</p>
-<h2>Try it now, on synthetic mail</h2>
-<p>Every design runs first on a made-up mailbox, clearly marked as a demo: nothing you do there leaves the page.</p>
+<p>Browse an inbox, search your mail and follow a conversation. Review a reply or a new message before sending it.</p>
+<p><a class="mail-start" href="/app/mailbox/">Open mailbox <span aria-hidden="true">→</span></a></p>
+<p>Try the sample inbox without an account. Search for the seed swap invitation and send a simulated reply. Sample messages stay in this tab.</p>
+<p>Google sign-in requires a client configured for this site and a riskmandate.ai account. Read our <a href="/privacy/">privacy notice</a> and <a href="/terms/">terms</a>. Not affiliated with or endorsed by Google.</p>
+<h2>More ways to try mail</h2>
 <ul class="plain">
 <li><a href="/designs/send/">Send</a>: pick a contact, see the draft, edit, press Send.</li>
 <li><a href="/designs/batch/">Signed batch</a>: emails you signed off are checked and sent on one confirmation.</li>
 <li><a href="/app/connect/">Connect</a>: sign in with a riskmandate.ai Google account, one permission per feature (<a href="/privacy/">Privacy</a>, <a href="/terms/">Terms</a>).</li>
 <li><a href="/designs/">All designs</a>, and <a href="/docs/api/">the API</a> other sites use to send through this tool.</li>
 </ul>
-<p>Live mode, with your own Google sign-in in your own browser, follows once this site's address is added to the Google sign-in client.</p>
+
 <p>This site was made by one request to the Sovereign Website pipeline. Its files, its history and its address are in a repository its owner controls, and can move anywhere.</p>
 <footer>
 <nav class="site-links" aria-label="About this site">

@@ -72,6 +72,10 @@ test('synthetic mailbox, paging, label search, plain text reader, reply and forw
   await $('messages').children[0].click();
   visible('reader');
   assert.match($('body').textContent, /envelopes/);
+  await click('thread');
+  visible('conversation');
+  assert.equal($('thread-items').children.length, 2);
+  assert.match($('thread-items').textContent, /seed labels/);
   await click('reply');
   visible('editor');
   assert.equal($('to').value, 'maya@garden.example.org');
@@ -86,6 +90,12 @@ test('synthetic mailbox, paging, label search, plain text reader, reply and forw
   assert.match($('messages').children[0].textContent, /To maya@/);
   await $('messages').children[0].click();
   assert.equal($('body').textContent, 'I will bring the envelopes.');
+  await click('thread');
+  assert.equal($('thread-items').children.length, 3);
+  assert.match($('thread-items').textContent, /sunflower seeds/);
+  await click('thread');
+  assert.ok($('conversation').hidden);
+  assert.equal($('thread-items').textContent, '');
   await click('forward');
   assert.equal($('to').value, '');
   assert.match($('text').value, /I will bring/);
@@ -130,11 +140,17 @@ test('only approved clients, no automatic OAuth, grant read on demand and confir
   assert.equal(approvedClients(config).length, 2);
   const requests = [];
   const posts = [];
+  let threadReads = 0;
+  let cancel = false;
+  const message = {
+    id: 'id1', threadId: 'thread',
+    payload: { headers: [{ name: 'From', value: 'sender@example.org' }], mimeType: 'text/html', body: { data: btoa('<p>Plain &amp; safe</p><img src=x>') } },
+  };
   const env = {
     gis: {
       initTokenClient(opts) {
         requests.push(opts);
-        return { requestAccessToken: () => opts.callback({ scope: opts.scope, access_token: 'demo', expires_in: 3600 }) };
+        return { requestAccessToken: () => opts.callback(cancel ? { error: 'access_denied' } : { scope: opts.scope, access_token: 'demo', expires_in: 3600 }) };
       },
       revoke(_, done) { done(); },
     },
@@ -142,7 +158,18 @@ test('only approved clients, no automatic OAuth, grant read on demand and confir
       if (url.includes('userinfo')) return Response.json({ email: 'test@riskmandate.ai', email_verified: true, hd: 'riskmandate.ai' });
       if (url.endsWith('/labels')) return Response.json({ labels: [] });
       if (url.includes('/messages?')) return Response.json({ messages: [{ id: 'id1', threadId: 'thread' }] });
-      if (url.includes('/messages/id1')) return Response.json({ id: 'id1', threadId: 'thread', payload: { mimeType: 'text/html', body: { data: btoa('<img>') } } });
+      if (url.includes('/messages/id1')) return Response.json(message);
+      if (url.includes('/threads/thread')) {
+        threadReads++;
+        assert.equal(new URL(url).searchParams.get('format'), 'full');
+        return Response.json({ id: 'thread', messages: [message, {
+          id: 'id3', threadId: 'thread',
+          payload: {
+            headers: [{ name: 'From', value: 'other@example.org' }, { name: 'Subject', value: '<script>' }],
+            mimeType: 'text/html', body: { data: btoa('<p>&lt;img src=x&gt;</p><script>danger</script>') },
+          },
+        }] });
+      }
       assert.ok(url.endsWith('/messages/send'));
       posts.push(init.body);
       return Response.json({ id: 'id2', threadId: 'sent1' });
@@ -171,9 +198,17 @@ test('only approved clients, no automatic OAuth, grant read on demand and confir
   assert.match($('access').textContent, /whole mailbox/);
   await $('messages').children[0].click();
   assert.match(requests[2].scope, /gmail.readonly/);
-  assert.match($('body').textContent, /no inline plain text/);
-  assert.ok($('forward').disabled);
+  assert.equal($('body').textContent, 'Plain & safe');
+  assert.equal(threadReads, 0);
+  await click('thread');
+  assert.equal(threadReads, 1);
+  assert.equal($('thread')['aria-expanded'], 'true');
+  assert.match($('thread-items').textContent, /<script>/);
+  assert.match($('thread-items').textContent, /<img src=x>/);
+  assert.doesNotMatch($('thread-items').textContent, /danger/);
+  assert.equal($('from').textContent, 'sender@example.org');
   await click('back');
+  assert.equal($('thread-items').textContent, '');
   await click('compose');
   $('to').value = 'recipient@example.org';
   $('topic').value = 'Test';
@@ -181,6 +216,14 @@ test('only approved clients, no automatic OAuth, grant read on demand and confir
   await click('review');
   assert.ok($('send').hidden);
   assert.equal(requests.length, 3);
+  cancel = true;
+  await click('allow');
+  visible('preview');
+  assert.match($('status').textContent, /cancelled/);
+  assert.equal($('review-text').textContent, 'Test body');
+  assert.ok($('send').hidden);
+  assert.equal(posts.length, 0);
+  cancel = false;
   await click('allow');
   assert.equal(posts.length, 0);
   assert.match(requests[3].scope, /gmail.send/);
@@ -292,4 +335,20 @@ test('declining read permission keeps headers available and expiry clears the pa
   assert.equal($('body').textContent, '');
   assert.equal($('query').value, '');
   assert.equal($('email').textContent, '');
+});
+
+test('late conversation response cannot repopulate the page after sign-out', async () => {
+  let resolve;
+  const pending = new Promise((finish) => { resolve = finish; });
+  const { $, click, visible } = render({}, { sample: () => ({ ...createSample(), thread: () => pending }) });
+  await click('sample');
+  await $('messages').children[0].click();
+  const reading = click('thread');
+  await click('signout');
+  resolve([{ id: 'other', headers: {}, text: 'another account' }]);
+  await reading;
+  visible('welcome');
+  assert.ok($('conversation').hidden);
+  assert.equal($('thread-items').textContent, '');
+  assert.equal($('body').textContent, '');
 });

@@ -85,3 +85,27 @@ test('simulated sends, replies and self delivery stay inside one session', async
   await assert.rejects(sample.reply(original, draft.text), /this sample/);
   assert.equal(fetch.mock.callCount(), 0);
 });
+
+test('conversation requires read access and adds only replies from the same thread in order', async () => {
+  const sample = createSample();
+  await sample.signIn();
+  await sample.grant('metadata');
+  const { messages: [header] } = await sample.list(inbox);
+  await assert.rejects(sample.thread(header.threadId), /readonly/);
+  await sample.grant('readonly');
+  await assert.rejects(sample.thread('missing'), /not found/);
+  const messages = await sample.thread(header.threadId);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].headers.from, sample.email());
+  assert.equal(messages[1].id, header.id);
+  assert.match(messages[1].text, /envelopes/);
+  await sample.grant('send');
+  await sample.send(draft);
+  const first = await sample.reply(messages[1], 'First response');
+  const second = await sample.reply(messages[1], 'Second response');
+  const later = await sample.thread(header.threadId);
+  assert.deepEqual(later.map((m) => m.id), [messages[0].id, header.id, first.id, second.id]);
+  assert.equal(later.at(-1).text, 'Second response');
+  await sample.signOut();
+  await assert.rejects(sample.thread(header.threadId), /first/);
+});

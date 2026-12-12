@@ -1,7 +1,6 @@
-// Google Identity Services and account checks live in the tool's G8 session.
-// G17 owns Gmail API requests and MIME generation. No automatic grants or sends.
-import { createSession, SessionError } from '../gmail-session.mjs';
-import { createGmail } from './vendor/g17/v0.3.0/gmail.mjs';
+// G28 provides the tool's only sign-in, Gmail API and MIME implementation.
+// The mailbox never grants access or sends a message automatically.
+import { createSession, messageText, SessionError } from '../gmail-session.mjs';
 
 export const MAX_BODY_BYTES = 24000;
 export const MAX_SUBJECT_BYTES = 240;
@@ -61,53 +60,98 @@ function replyTarget(original) {
   return { threadId: original.threadId, headers: { from: to, subject, 'message-id': id, references } };
 }
 
-// Do not render HTML, fetch remote content, traverse forwarded messages or
-// treat a text attachment as the body. Null means no readable inline part.
-function plainText(part, depth = 0) {
-  if (!part || depth > 16 || part.filename || part.body?.attachmentId) return null;
-  const header = (name) => part.headers?.find((h) => h.name.toLowerCase() === name)?.value || '';
-  if (/^\s*attachment\b/i.test(header('content-disposition'))) return null;
+// Give G17 only inline parts. A forwarded mail or a text attachment without a
+// filename must not become part of the preview or a forwarded draft.
+function inline(part, depth = 0) {
+  if (!part || depth > 30 || part.filename || part.body?.attachmentId) return null;
+  if (part.headers?.some((h) => h.name.toLowerCase() === 'content-disposition' && /^\s*attachment\b/i.test(h.value))) return null;
   if (/^multipart\//i.test(part.mimeType)) {
-    for (const child of part.parts || []) {
-      const text = plainText(child, depth + 1);
-      if (text !== null) return text;
-    }
+    return { parts: (part.parts || []).map((p) => inline(p, depth + 1)).filter(Boolean) };
   }
-  if (!/^text\/plain$/i.test(part.mimeType) || typeof part.body?.data !== 'string') return null;
-  const charset = /\bcharset\s*=\s*"?([^";\s]+)/i.exec(header('content-type'))?.[1] || 'utf-8';
-  try {
-    const bytes = atob(part.body.data.replace(/-/g, '+').replace(/_/g, '/'));
-    return new TextDecoder(charset).decode(Uint8Array.from(bytes, (c) => c.charCodeAt(0)));
-  } catch { return null; }
+  if (!/^text\/(plain|html)$/i.test(part.mimeType) || part.parts || typeof part.body?.data !== 'string') return null;
+  return /^[\w+/-]*={0,2}$/.test(part.body.data) && part.body.data.length % 4 !== 1 ? part : null;
 }
 
-export function createMailbox({ clientId, env } = {}) {
-  const session = createSession({ clientId, env });
-  const gmail = createGmail(session);
+function bodyText(payload) {
+  try { return messageText({ payload: inline(payload) }).text || null; }
+  catch { return null; } // An unreadable part must not block the rest of a thread.
+}
+
+export function createMailbox({ clientId, env = {} } = {}) {
   let generation = 0;
   let sending = false;
+  let authorising = false;
   const owners = new WeakMap();
+
+  function newSession() {
+    // G17 checks the domain and verified address. Also pin this mailbox to
+    // that address on every later grant, before G17 accepts the new account.
+    const request = env.fetch || ((...args) => globalThis.fetch(...args));
+    const current = createSession({ clientId, env: {
+      ...env,
+      async fetch(url, init) {
+        const response = await request(url, { ...init, redirect: 'error', cache: 'no-store' });
+        if (!response.ok || url !== 'https://openidconnect.googleapis.com/v1/userinfo') return response;
+        const profile = await response.json();
+        const address = current.email();
+        if (address && address !== String(profile.email || '').toLowerCase()) {
+          throw new SessionError(403, 'Choose the account already signed in, or sign out before switching.');
+        }
+        return { ok: true, json: async () => profile };
+      },
+    } });
+    return current;
+  }
+  let session = newSession();
+
+  async function authorise(name) {
+    if (authorising) throw new Error('Finish the current sign-in first.');
+    if (!name) generation++; // A fresh sign-in invalidates every prior message object.
+    const current = session;
+    authorising = true;
+    try {
+      const result = await (name ? current.grant([name]) : current.signIn());
+      if (session !== current || !current.isSignedIn()) {
+        await current.signOut();
+        throw new SessionError(401, 'This sign-in has ended.');
+      }
+      return result;
+    } finally {
+      if (session === current) authorising = false;
+    }
+  }
 
   function requireCurrent(start) {
     if (start !== generation || !session.isSignedIn()) throw new SessionError(401, 'Sign in again to continue.');
   }
 
-  async function read(id, full, start) {
-    requireCurrent(start);
-    const { threadId, labelIds, headers, payload } = await gmail.get(id, { full });
+  function view({ id, threadId, labelIds, headers, payload }, full, start) {
     requireCurrent(start);
     const message = Object.freeze({
       id, threadId, labelIds: Object.freeze(labelIds), headers: Object.freeze(headers),
-      ...(full ? { text: plainText(payload) } : {}),
+      ...(full ? { text: bodyText(payload) } : {}),
     });
     owners.set(message, start);
     return message;
   }
 
+  async function read(id, full, start) {
+    requireCurrent(start);
+    return view(await session.gmail.get(id, { full }), full, start);
+  }
+
+  async function thread(id) {
+    const start = generation;
+    requireCurrent(start);
+    const result = await session.gmail.thread(id, { full: true });
+    requireCurrent(start);
+    return result.messages.map((message) => view(message, true, start));
+  }
+
   async function list({ labelIds = ['INBOX'], q, page, max = 20 } = {}) {
     const start = generation;
     requireCurrent(start);
-    const result = await gmail.list({ labelIds, q: q?.trim() || undefined, page, max });
+    const result = await session.gmail.list({ labelIds, q: q?.trim() || undefined, page, max });
     requireCurrent(start);
     const messages = [];
     // Limit concurrency and preserve Gmail's order. A message deleted between
@@ -132,31 +176,37 @@ export function createMailbox({ clientId, env } = {}) {
   }
 
   return {
-    isSignedIn: session.isSignedIn,
-    email: session.email,
-    has: session.has,
-    signIn() { generation++; return session.signIn(); },
-    signOut() { generation++; return session.signOut(); },
+    isSignedIn: () => session.isSignedIn(),
+    email: () => session.isSignedIn() ? session.email() : '',
+    has: (name) => session.has(name),
+    signIn() { return authorise(); },
+    signOut() {
+      const previous = session;
+      generation++;
+      authorising = false;
+      session = newSession();
+      return previous.signOut();
+    },
     async grant(name) {
       requireCurrent(generation);
       if (!['metadata', 'readonly', 'send'].includes(name)) throw new Error('Unknown Gmail permission.');
-      return session.grant([name]);
+      return authorise(name);
     },
     async labels() {
       const start = generation;
       requireCurrent(start);
-      const labels = await gmail.labels();
+      const labels = await session.gmail.labels();
       requireCurrent(start);
       return labels;
     },
-    list,
+    list, thread,
     get: (id) => read(id, true, generation),
-    send: (draft) => deliver(() => gmail.send(validateDraft(draft))),
+    send: (draft) => deliver(() => session.gmail.send(validateDraft(draft))),
     reply: (original, text) => deliver(() => {
       if (owners.get(original) !== generation) throw new Error('Reopen the message in this account before replying.');
       const target = replyTarget(original);
       validateDraft({ to: target.headers.from, subject: target.headers.subject, text });
-      return gmail.reply(target, text);
+      return session.gmail.reply(target, text);
     }),
   };
 }

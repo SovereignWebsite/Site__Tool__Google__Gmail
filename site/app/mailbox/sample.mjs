@@ -25,6 +25,7 @@ function examples() {
     ['Rafi', 'Repairs to the gate', 'I fitted the new latch this afternoon. The old key still works.', 'INBOX Label_1'],
     ['Nina', 'A place for the pollinator patch', 'How about the sunny strip along the fence? We can leave a path to the shed.', 'INBOX STARRED Label_1'],
     ['Idris', 'Garden meeting notes', 'We agreed to build two raised beds. Next month we will choose the first crops together.', 'INBOX Label_1'],
+    ['Maya', 'Saturday seed swap', 'I have the seed labels ready. What else should I bring on Saturday?', 'SENT Label_2'],
   ];
   const now = Date.now();
   return rows.map(([name, subject, text, tags], index) => {
@@ -33,7 +34,11 @@ function examples() {
     const contact = `${name} <${name.toLowerCase()}@garden.example.org>`;
     const [from, to] = labelIds.includes('SENT') ? [me, contact] : [contact, me];
     const date = new Date(now - (index * 10 + 1) * 3600000).toUTCString();
-    return { id, threadId: id, labelIds, headers: { from, to, subject, date, 'message-id': `<${id}@garden.example.org>` }, text };
+    // Give the first message a conversation to read before any simulated sends.
+    const threadId = index === 0 ? `sample-${rows.length}` : id;
+    const headers = { from, to, subject, date, 'message-id': `<${id}@garden.example.org>` };
+    if (threadId !== id) headers['in-reply-to'] = `<${threadId}@garden.example.org>`;
+    return { id, threadId, labelIds, headers, text };
   });
 }
 
@@ -119,6 +124,12 @@ export function createSample() {
       const message = messages.find((m) => m.id === id);
       if (!message) throw new Error('Sample message not found.');
       return view(message, true);
+    },
+    async thread(threadId) {
+      need('readonly');
+      const rows = messages.filter((message) => message.threadId === threadId);
+      if (!rows.length) throw new Error('Sample conversation not found.');
+      return rows.reverse().map((message) => view(message, true));
     },
     async send(draft) {
       need('send');

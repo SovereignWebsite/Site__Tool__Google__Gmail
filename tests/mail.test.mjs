@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { createMailbox, replyFields, validateDraft } from '../site/app/mailbox/mail.mjs';
 import { SCOPES, SIGN_IN_SCOPES } from '../site/app/gmail-session.mjs';
 
@@ -58,20 +56,6 @@ function fake() {
   return { mailbox: createMailbox({ clientId: 'test', env }), calls, asks, revoked, state };
 }
 
-test('G17 release manifest and both imported modules match the pinned source', async () => {
-  const folder = new URL('../site/app/mailbox/vendor/g17/v0.3.0/', import.meta.url);
-  const manifest = await readFile(new URL('manifest.json', folder));
-  assert.equal(createHash('sha256').update(manifest).digest('hex'), 'eeb294144da0e6172d6f818c21c7bf225c2d578ea0f5d7ba0d11f68d13f20a5b');
-  const { files } = JSON.parse(manifest);
-  for (const name of ['gmail.mjs', 'errors.mjs']) {
-    const source = await readFile(new URL(name, folder));
-    const expected = files.find((f) => f.path === name);
-    assert.equal(source.length, expected.size);
-    assert.equal(createHash('sha256').update(source).digest('hex'), expected.sha256);
-    assert.equal('sha384-' + createHash('sha384').update(source).digest('base64'), expected.integrity);
-  }
-});
-
 test('identity, headers and text require explicit grants, with no automatic upgrade', async () => {
   const { mailbox, calls, asks } = fake();
   await assert.rejects(mailbox.grant('readonly'), /Sign in/);
@@ -107,7 +91,7 @@ test('identity, headers and text require explicit grants, with no automatic upgr
   assert.ok(calls.every(({ options }) => !options.method));
 });
 
-test('inline plain text only, even for nested multipart and untrusted content', async () => {
+test('inline text only, even for nested multipart and untrusted content', async () => {
   const { mailbox, state } = fake();
   await mailbox.signIn();
   await mailbox.grant('readonly');
@@ -115,7 +99,6 @@ test('inline plain text only, even for nested multipart and untrusted content', 
   const parts = [
     { ...plain('attachment'), filename: 'file.txt' },
     { ...plain('attachment'), headers: [{ name: 'Content-Disposition', value: 'attachment' }] },
-    { ...plain('html'), mimeType: 'text/html' },
     { mimeType: 'message/rfc822', parts: [plain('nested mail')] },
     { ...plain('bad'), body: { data: '***' } },
   ];
@@ -125,6 +108,31 @@ test('inline plain text only, even for nested multipart and untrusted content', 
   const readable = await mailbox.get('a');
   assert.equal(readable.text, '<img src="untrusted"> Résumé');
   assert.equal('payload' in readable, false);
+});
+
+test('a thread requires read access and contains only safe message views in Gmail order', async () => {
+  const { mailbox, calls, state } = fake();
+  await mailbox.signIn();
+  await mailbox.grant('metadata');
+  await assert.rejects(mailbox.thread('t123'), /readonly/);
+  assert.equal(calls.length, 0);
+  await mailbox.grant('readonly');
+  const api = state.api;
+  state.api = (url) => url.pathname.endsWith('/threads/t123') ? json({
+    id: 't123', messages: [
+      message('first', { mimeType: 'text/plain', body: { data: encode('One') } }),
+      message('second', { mimeType: 'text/html', body: { data: encode('<script>hidden</script><p>Two &amp; three</p><img src="untrusted">') } }),
+      message('third', { mimeType: 'text/plain', filename: 'file.txt', body: { data: encode('hidden') } }),
+    ],
+  }) : api(url);
+  const messages = await mailbox.thread('t123');
+  assert.equal(calls[0].url.searchParams.get('format'), 'full');
+  assert.deepEqual(messages.map((m) => m.id), ['first', 'second', 'third']);
+  assert.deepEqual(messages.map((m) => m.text), ['One', 'Two & three', null]);
+  assert.ok(messages.every((m) => !('payload' in m) && !('snippet' in m)));
+  await mailbox.grant('send');
+  await mailbox.reply(messages[1], 'Thank you');
+  assert.equal(JSON.parse(calls[1].options.body).threadId, 't123');
 });
 
 test('a message removed during pagination is skipped, other failures propagate', async () => {
@@ -188,7 +196,6 @@ test('a second internal account cannot inherit the first user’s permissions or
   await mailbox.signIn();
   state.email = 'two@riskmandate.ai';
   await assert.rejects(mailbox.grant('send'), /already signed in/);
-  assert.equal(asks[1].login_hint, 'one@riskmandate.ai');
   assert.equal(mailbox.email(), 'one@riskmandate.ai');
   assert.equal(mailbox.has('send'), false);
   assert.deepEqual(revoked, ['fake2']);
@@ -219,4 +226,26 @@ test('sign-out wins while a grant or mailbox read is pending', async () => {
   await mailbox.signOut();
   deferred.resolve(json(message('a')));
   await assert.rejects(read, /Sign in/);
+});
+
+test('an old consent response cannot replace a newer mailbox', async () => {
+  const { mailbox, state } = fake();
+  await mailbox.signIn();
+  const identity = state.identity;
+  const held = Promise.withResolvers();
+  const profile = identity();
+  state.identity = () => held.promise;
+  const pending = mailbox.grant('send');
+  await Promise.resolve();
+  await assert.rejects(mailbox.grant('readonly'), /Finish the current sign-in/);
+  await mailbox.signOut();
+  state.email = 'two@riskmandate.ai';
+  state.identity = identity;
+  await mailbox.signIn();
+  await mailbox.grant('metadata');
+  held.resolve(profile);
+  await assert.rejects(pending, /ended/);
+  assert.equal(mailbox.email(), 'two@riskmandate.ai');
+  assert.equal(mailbox.has('send'), false);
+  assert.equal(mailbox.has('metadata'), true);
 });

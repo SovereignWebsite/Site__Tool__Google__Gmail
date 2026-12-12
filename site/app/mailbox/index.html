@@ -113,7 +113,13 @@
         <dt>Date</dt><dd id="date"></dd>
       </dl>
       <div id="body" class="letter" dir="auto"></div>
-      <p class="muted small">Plain text only. Images, HTML and attachments stay closed. Reading here leaves the unread flag unchanged.</p>
+      <p class="muted small">Mail is displayed as text. Images and attachments stay closed. Reading here leaves the unread flag unchanged.</p>
+      <button id="thread" type="button" aria-expanded="false" aria-controls="conversation">Show conversation</button>
+      <section id="conversation" hidden>
+        <h3 id="thread-title" tabindex="-1">Conversation</h3>
+        <p class="muted small">Reply and Forward apply to the message you opened above.</p>
+        <ol id="thread-items"></ol>
+      </section>
     </section>
     <section id="editor" class="panel narrow" hidden>
       <h2 id="compose-title">New message</h2>

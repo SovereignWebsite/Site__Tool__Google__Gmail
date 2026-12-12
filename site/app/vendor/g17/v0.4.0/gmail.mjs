@@ -14,7 +14,12 @@ export const GMAIL_HOSTS = Object.freeze(['gmail.googleapis.com']);
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const HEADERS = ['From', 'To', 'Cc', 'Subject', 'Date', 'Message-ID', 'References', 'Reply-To'];
-const ADDRESS = /^(?:[^<>@\r\n]*<)?[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+>?$/;
+const ADDR = "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+";
+// G27 (GM-1): one parse only. A bare address, or a display name and the address in matched brackets. An unquoted
+// name may not hold <>@",;\ ; a quoted one may not hold " or \ . The name is written back quoted when it holds
+// RFC 5322 specials, and RFC 2047 encoded when it is not ASCII.
+const BARE = new RegExp(`^<?(${ADDR})>?$`);
+const NAMED = new RegExp(`^(?:"([^"\\\\]*)"|([^<>@",;\\\\]*?))\\s*<(${ADDR})>$`);
 
 const enc = new TextEncoder();
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
@@ -24,11 +29,22 @@ const word = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(enc.encode(
 function addresses(v, what) {
   const list = (Array.isArray(v) ? v : [v]).filter((x) => x !== undefined && x !== '');
   if (list.length > 50) throw new GoogleApiError(0, `at most 50 addresses in ${what}`);
-  for (const a of list) { noBreak(a, what); if (!ADDRESS.test(String(a).trim())) throw new GoogleApiError(0, `not an email address in ${what}: ${a}`); }
-  return list.map((a) => String(a).trim()).join(', ');
+  return list.map((a) => {
+    const s = noBreak(a, what).trim();
+    const bare = BARE.exec(s);
+    if (bare && (s[0] === '<') === s.endsWith('>')) return bare[1];
+    const named = NAMED.exec(s);
+    if (!named) throw new GoogleApiError(0, `not an email address in ${what}: ${a}`);
+    const name = (named[1] ?? named[2]).trim().replace(/\s+/g, ' ');
+    if (!name) return named[3];
+    const shown = !/^[\x20-\x7e]*$/.test(name) ? word(name) : /[()<>[\]:;@\\,."]/.test(name) ? `"${name}"` : name;
+    return `${shown} <${named[3]}>`;
+  }).join(', ');
 }
 function message({ to, cc, subject = '', text = '', extra = [] }) {
-  const lines = [`To: ${addresses(to, 'To')}`];
+  const toList = addresses(to, 'To');
+  if (!toList) throw new GoogleApiError(0, 'not an email address in To: at least one is needed');
+  const lines = [`To: ${toList}`];
   if (cc && (Array.isArray(cc) ? cc.length : true)) lines.push(`Cc: ${addresses(cc, 'Cc')}`);
   lines.push(`Subject: ${word(noBreak(subject, 'the subject'))}`);
   for (const [k, v] of extra) lines.push(`${k}: ${noBreak(v, k)}`);
@@ -36,12 +52,67 @@ function message({ to, cc, subject = '', text = '', extra = [] }) {
   const body = b64(enc.encode(String(text))).replace(/.{76}/g, '$&\r\n');
   return `${lines.join('\r\n')}\r\n\r\n${body}`;
 }
+// Reading (v0.4.0): Gmail returns each MIME part's body as base64url bytes, transfer encoding already undone.
+const MAX_DEPTH = 30;
+const CHARSETS = new Set(['utf-8', 'utf8', 'us-ascii', 'ascii', 'iso-8859-1', 'latin1', 'iso-8859-15', 'windows-1252', 'utf-16', 'utf-16le', 'utf-16be']);
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function bytesOf(data) {
+  const s = atob(String(data).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+function decodePart(p) {
+  const ct = (p.headers || []).find((h) => String(h.name).toLowerCase() === 'content-type')?.value || '';
+  let cs = (/charset\s*=\s*"?([A-Za-z0-9._-]+)"?/i.exec(ct)?.[1] || 'utf-8').toLowerCase();
+  if (!CHARSETS.has(cs)) cs = 'utf-8';
+  try { return new TextDecoder(cs).decode(bytesOf(p.body.data)); } catch { return new TextDecoder('utf-8').decode(bytesOf(p.body.data)); }
+}
+const entity = (m, e) => {
+  if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : ''; }
+  return ENTITIES[e.toLowerCase()] ?? m;
+};
+// HTML mail to plain text: drop head, script and style with their content, turn block ends into line breaks,
+// drop every other tag, then decode entities. The result is text for textContent, never markup.
+function htmlToText(html) {
+  return String(html)
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<(head|script|style|title)\b[\s\S]*?<\/\1\s*>/gi, '')
+    .replace(/<(br|\/p|p|\/div|div|\/li|li|\/tr|tr|\/h[1-6]|h[1-6]|\/blockquote|blockquote|hr)\b[^>]*>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z]{2,8});/g, entity)
+    .replace(/ /g, ' ')
+    .split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+/** messageText(message from get(id, { full: true })) -> { text, source: 'plain' | 'html' | 'none', attachments }. No request is made. */
+export function messageText(m) {
+  if (!m || typeof m !== 'object') throw new GoogleApiError(0, 'messageText needs a message from get(id, { full: true })');
+  const plain = [], html = [], attachments = [];
+  (function walk(p, depth) {
+    if (!p || depth > MAX_DEPTH) return;
+    const type = String(p.mimeType || '').toLowerCase();
+    if (Array.isArray(p.parts)) { for (const c of p.parts) walk(c, depth + 1); return; }
+    if (p.filename || (p.body?.attachmentId && !type.startsWith('text/'))) {
+      if (p.filename) attachments.push({ filename: String(p.filename), mimeType: type, size: Number(p.body?.size) || 0, attachmentId: String(p.body?.attachmentId || '') });
+      return;
+    }
+    if (!p.body?.data) return;
+    if (type === 'text/plain') plain.push(decodePart(p)); else if (type === 'text/html') html.push(decodePart(p));
+  })(m.payload, 0);
+  const text = plain.length ? plain.join('\n').replace(/\r\n?/g, '\n') : html.length ? htmlToText(html.join('\n')) : '';
+  return { text, source: plain.length ? 'plain' : html.length ? 'html' : 'none', attachments };
+}
 const headerMap = (payload) => Object.fromEntries((payload?.headers || []).map((h) => [String(h.name).toLowerCase(), String(h.value)]));
 
-/** createGmail(session) -> { labels, list, get, send, reply }; session from createSession({ scopes: GMAIL_SCOPES, hosts: GMAIL_HOSTS, ... }). */
+/** createGmail(session) -> { labels, list, get, thread, send, reply }; session from createSession({ scopes: GMAIL_SCOPES, hosts: GMAIL_HOSTS, ... }). */
 export function createGmail(session) {
   const need = (...names) => { if (!names.some((n) => session.has(n))) throw new GoogleApiError(0, `needs Gmail permission: ${names.join(' or ')} (ask with grant() from a user action)`); };
   const id = (v) => { if (!ID.test(String(v))) throw new GoogleApiError(0, `not a Gmail id: ${v}`); return String(v); };
+  const format = (u, full) => {
+    if (full) { need('readonly'); u.searchParams.set('format', 'full'); return; }
+    need('metadata', 'readonly'); u.searchParams.set('format', 'metadata');
+    for (const h of HEADERS) u.searchParams.append('metadataHeaders', h);
+  };
+  const shape = (m, full) => ({ id: m.id, threadId: m.threadId, labelIds: m.labelIds || [], snippet: m.snippet, headers: headerMap(m.payload), ...(full ? { payload: m.payload } : {}) });
   const getJson = async (url, what) => (await check(await session.fetch(url), what)).json();
   async function post(path, body, what) {
     return (await check(await session.fetch(`${API}${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }), what)).json();
@@ -66,12 +137,15 @@ export function createGmail(session) {
     /** get(id) -> headers only (metadata); get(id, { full: true }) -> the whole message, needs readonly. */
     async get(messageId, { full = false } = {}) {
       const u = new URL(`${API}/messages/${id(messageId)}`);
-      if (full) { need('readonly'); u.searchParams.set('format', 'full'); } else {
-        need('metadata', 'readonly'); u.searchParams.set('format', 'metadata');
-        for (const h of HEADERS) u.searchParams.append('metadataHeaders', h);
-      }
-      const m = await getJson(u.href, 'read message');
-      return { id: m.id, threadId: m.threadId, labelIds: m.labelIds || [], snippet: m.snippet, headers: headerMap(m.payload), ...(full ? { payload: m.payload } : {}) };
+      format(u, full);
+      return shape(await getJson(u.href, 'read message'), full);
+    },
+    /** thread(id) -> { id, messages: [as get()] }, headers only; thread(id, { full: true }) needs readonly. */
+    async thread(threadId, { full = false } = {}) {
+      const u = new URL(`${API}/threads/${id(threadId)}`);
+      format(u, full);
+      const t = await getJson(u.href, 'read thread');
+      return { id: t.id, messages: (t.messages || []).map((m) => shape(m, full)) };
     },
     /** send({ to, cc, subject, text }) -> { id, threadId }. Needs send. Plain text only. */
     async send({ to, cc, subject, text }) {

@@ -1,0 +1,8 @@
+{
+ "library": "G17, the Google cell's shared browser library",
+ "version": "v0.4.0",
+ "source": "https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/dev/site/api/v0/v0.4/v0.4.0",
+ "served": "https://appdata.google.tool.sovereignweb.site/api/v0/v0.4/v0.4.0/",
+ "rule": "byte-identical copy of the released folder; manifest.json holds every file's sha256 and SRI; tests/g17-vendor.test.mjs checks them; never edited here, a new version is a new folder",
+ "vendored_by": "cl-1.google.dev@dinis (G28)"
+}
