@@ -2,8 +2,8 @@
 // Brief G8-G9 acceptance 5: refuse a token wider than asked; an outside account gets a plain message, not an error page.
 import assert from 'node:assert/strict';
 const { createSession, SCOPES, SIGN_IN_SCOPES, NOT_THIS_DOMAIN, TOKEN_HOSTS, G17_VERSION } = await import('../site/app/gmail-session.mjs');
-// G28: the session is G17's (vendored v0.4.0), not a copy in this site.
-assert.equal(G17_VERSION, 'v0.4.0');
+// G28: the session is G17's (vendored v0.5.0), not a copy in this site.
+assert.equal(G17_VERSION, 'v0.5.0');
 const id = SIGN_IN_SCOPES.join(' ');
 function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = true, hd } = {}) {
   const asks = [], calls = [], revoked = [];
@@ -64,4 +64,15 @@ function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = tru
 { const f = fake(); const s = createSession({ clientId: 'cid', env: f.env }); await s.signIn();
   f.env.gis.initTokenClient = (c) => ({ requestAccessToken() { queueMicrotask(() => c.callback({ access_token: 'T2', expires_in: 3599, scope: `${c.scope} ${SCOPES.readonly}` })); } });
   await assert.rejects(s.grant(['metadata']), /more access/); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['T2']); }
+// domain setting (config.js): undefined keeps riskmandate.ai; null admits any verified Google account, with no hd hint
+{ const f = fake({ email: 'someone@gmail.com' }); const s = createSession({ clientId: 'cid', domain: undefined, env: f.env }); await assert.rejects(s.signIn(), (e) => e.message === NOT_THIS_DOMAIN); assert.equal(f.asks[0].hd, 'riskmandate.ai'); }
+{ const f = fake({ email: 'someone@gmail.com' }); const s = createSession({ clientId: 'cid', domain: null, env: f.env }); const r = await s.signIn();
+  assert.equal(r.email, 'someone@gmail.com'); assert.equal(s.email(), 'someone@gmail.com'); assert.equal(f.asks[0].hd, undefined); assert.ok(f.calls.some((c) => c.url.includes('userinfo'))); }
+{ const f = fake({ email: 'someone@gmail.com', verified: false }); const s = createSession({ clientId: 'cid', domain: null, env: f.env }); await assert.rejects(s.signIn()); assert.equal(s.isSignedIn(), false); assert.deepEqual(f.revoked, ['TOKEN']); }
+{ const who = { email: 'someone@gmail.com' }, revoked = [];
+  const gis = { initTokenClient(c) { return { requestAccessToken() { queueMicrotask(() => c.callback({ access_token: 'T' + revoked.length + who.email, expires_in: 3599, scope: c.scope })); } }; }, revoke(t, cb) { revoked.push(t); cb(); } };
+  const fetch = async (url) => ({ ok: true, json: async () => (url.includes('userinfo') ? { email: who.email, email_verified: true } : {}) });
+  const s = createSession({ clientId: 'cid', domain: null, env: { gis, fetch } }); await s.signIn();
+  who.email = 'other@gmail.com';
+  await assert.rejects(s.grant(['metadata']), /Sign out first/); assert.equal(s.email(), 'someone@gmail.com'); assert.equal(revoked.length, 1); assert.ok(!s.has('metadata')); }
 console.log('gmail session tests passed');

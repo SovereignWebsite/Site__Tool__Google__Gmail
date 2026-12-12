@@ -1,7 +1,7 @@
 // G28 provides the tool's only sign-in, Gmail API and MIME implementation.
 // The mailbox never grants access or sends a message automatically.
 import { createSession, messageText, SessionError } from '../gmail-session.mjs';
-import { USERINFO_URL } from '../vendor/g17/v0.4.0/index.mjs';
+import { USERINFO_URL } from '../vendor/g17/v0.5.0/index.mjs';
 
 export const MAX_BODY_BYTES = 24000;
 export const MAX_SUBJECT_BYTES = 240;
@@ -45,6 +45,68 @@ export function replyFields(original) {
   return { to, subject };
 }
 
+// Reply all, worked out as G17 v0.5.0 replyAll does (gmail.mjs): To is the Reply-To or From, Cc is the original To
+// and Cc, without that address or the signed-in one, once each (case ignored). G17 does not export its parser, so
+// this follows its rules (split on commas outside quotes and brackets; a bare address, or a name and the address in
+// matched brackets) and then keeps the address only. Anything it cannot check refuses the whole reply all.
+export const MAX_RECIPIENTS = 50;
+const MAX_LIST = 50 * 320;
+const EMAIL = "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+";
+const BARE = new RegExp(`^<?(${EMAIL})>?$`);
+const NAMED = new RegExp(`^(?:"[^"\\\\]*"|[^<>@",;\\\\]*?)\\s*<(${EMAIL})>$`);
+function splitList(header) {
+  const s = String(header || '');
+  if (s.length > MAX_LIST) throw new Error('This message has too many recipients to reply to all.');
+  const out = [];
+  let quoted = false, angle = false, start = 0;
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k];
+    if (c === '"' && !angle) quoted = !quoted;
+    else if (c === '<' && !quoted) angle = true;
+    else if (c === '>' && !quoted) angle = false;
+    else if (c === ',' && !quoted && !angle) { out.push(s.slice(start, k)); start = k + 1; }
+  }
+  out.push(s.slice(start));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+function plainAddress(item) {
+  const unsafe = 'This message has an address this page cannot check. Reply to the sender only.';
+  if (item.length > 320 || controls.test(item)) throw new Error(unsafe);
+  const bare = BARE.exec(item);
+  const found = bare && (item[0] === '<') === item.endsWith('>') ? bare[1] : NAMED.exec(item)?.[1];
+  if (!found) throw new Error(unsafe);
+  try { return recipient(found); } catch { throw new Error(unsafe); }
+}
+
+/** replyAllFields(original, me) -> { to, cc: [addresses], subject }: exactly the recipients replyAll sends to. */
+export function replyAllFields(original, me = '') {
+  const { to, subject } = replyFields(original);
+  const h = original.headers;
+  const seen = new Set([to.toLowerCase(), String(me).toLowerCase()]);
+  const cc = [];
+  for (const item of [...splitList(h.to), ...splitList(h.cc)]) {
+    const a = plainAddress(item);
+    if (seen.has(a.toLowerCase())) continue;
+    seen.add(a.toLowerCase());
+    cc.push(a);
+    if (cc.length + 1 > MAX_RECIPIENTS) break;
+  }
+  if (cc.length + 1 > MAX_RECIPIENTS) {
+    throw new Error(`Reply all is limited to ${MAX_RECIPIENTS} recipients and this message has more. Reply to the sender instead.`);
+  }
+  return { to, cc, subject };
+}
+
+// Only Gmail's own system labels this page uses, or a user label id from labels().
+const LABEL = /^(?:INBOX|UNREAD|STARRED|IMPORTANT|SPAM|Label_[A-Za-z0-9_-]{1,64})$/;
+export function labelChange(add, remove) {
+  const ok = (list) => Array.isArray(list) && list.length <= 10 && list.every((l) => typeof l === 'string' && LABEL.test(l));
+  if (!ok(add) || !ok(remove) || add.some((l) => remove.includes(l)) || !add.length && !remove.length) {
+    throw new Error('Not a label change this page makes.');
+  }
+  return { add: [...add], remove: [...remove] };
+}
+
 function replyTarget(original) {
   const { to, subject } = replyFields(original);
   const id = original.headers['message-id'];
@@ -78,7 +140,7 @@ function bodyText(payload) {
   catch { return null; } // An unreadable part must not block the rest of a thread.
 }
 
-export function createMailbox({ clientId, env = {} } = {}) {
+export function createMailbox({ clientId, domain, env = {} } = {}) {
   let generation = 0;
   let sending = false;
   let authorising = false;
@@ -88,7 +150,7 @@ export function createMailbox({ clientId, env = {} } = {}) {
     // G17 checks the domain and verified address. Also pin this mailbox to
     // that address on every later grant, before G17 accepts the new account.
     const request = env.fetch || ((...args) => globalThis.fetch(...args));
-    const current = createSession({ clientId, env: {
+    const current = createSession({ clientId, domain, env: {
       ...env,
       async fetch(url, init) {
         const response = await request(url, { ...init, redirect: 'error', cache: 'no-store' });
@@ -168,6 +230,16 @@ export function createMailbox({ clientId, env = {} } = {}) {
     return { messages, next: result.next };
   }
 
+  async function change(message, operation) {
+    const start = generation;
+    requireCurrent(start);
+    if (owners.get(message) !== start) throw new Error('Reopen the message in this account before changing it.');
+    if (!session.has('modify')) throw new Error('Allow mailbox changes first.');
+    const result = await operation(message.id);
+    requireCurrent(start);
+    return result;
+  }
+
   async function deliver(operation) {
     requireCurrent(generation);
     if (sending) throw new Error('A message is already being sent.');
@@ -190,7 +262,7 @@ export function createMailbox({ clientId, env = {} } = {}) {
     },
     async grant(name) {
       requireCurrent(generation);
-      if (!['metadata', 'readonly', 'send'].includes(name)) throw new Error('Unknown Gmail permission.');
+      if (!['metadata', 'readonly', 'send', 'modify'].includes(name)) throw new Error('Unknown Gmail permission.');
       return authorise(name);
     },
     async labels() {
@@ -203,11 +275,28 @@ export function createMailbox({ clientId, env = {} } = {}) {
     list, thread,
     get: (id) => read(id, true, generation),
     send: (draft) => deliver(() => session.gmail.send(validateDraft(draft))),
+    // Managing mail (G17 v0.5.0, gmail.modify; Dinis 23:32Z). Only on a message opened in this sign-in,
+    // only Gmail's own system labels or a label id from labels(), never permanent delete.
+    setLabels: (message, { add = [], remove = [] } = {}) => change(message, (id) => session.gmail.modifyLabels(id, labelChange(add, remove))),
+    trash: (message) => change(message, (id) => session.gmail.trash(id)),
+    untrash: (message) => change(message, (id) => session.gmail.untrash(id)),
     reply: (original, text) => deliver(() => {
       if (owners.get(original) !== generation) throw new Error('Reopen the message in this account before replying.');
       const target = replyTarget(original);
       validateDraft({ to: target.headers.from, subject: target.headers.subject, text });
       return session.gmail.reply(target, text);
+    }),
+    // reviewed: the Cc list the person confirmed. It is worked out again here and must match, then G17 gets only
+    // those plain addresses, so its own reply-all rules leave the list as it was shown.
+    replyAll: (original, text, reviewed) => deliver(() => {
+      if (owners.get(original) !== generation) throw new Error('Reopen the message in this account before replying.');
+      const target = replyTarget(original);
+      const { cc } = replyAllFields(original, session.email());
+      if (!Array.isArray(reviewed) || reviewed.length !== cc.length || cc.some((a, i) => a !== reviewed[i])) {
+        throw new Error('The recipients changed. Review the reply again.');
+      }
+      validateDraft({ to: target.headers.from, subject: target.headers.subject, text });
+      return session.gmail.replyAll({ ...target, headers: { ...target.headers, to: cc.join(', ') } }, text);
     }),
   };
 }

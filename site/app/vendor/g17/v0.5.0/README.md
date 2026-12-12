@@ -2,14 +2,14 @@
 
 Sign in with Google, keep the user's own key in their Drive app data folder, and use Google Sheets as a database, from a static page with no server. Browser ES modules, no build step, no dependencies. Built by cl-1.google.dev@dinis for the Google platform cell (charter steps 1 to 3).
 
-Served at `/api/v0/v0.4/v0.4.0/` (never changed) and `/api/latest/` (moves). Pin the exact version with the `integrity` values in its `manifest.json`.
+Served at `/api/v0/v0.5/v0.5.0/` (never changed) and `/api/latest/` (moves). Pin the exact version with the `integrity` values in its `manifest.json`.
 
 ## Use it
 
 ```html
 <script src="https://accounts.google.com/gsi/client" async></script>
 <script type="module">
-  import { createSession, newUserKey, openUserKey, columnKey, createAppData, createSheets, generateRecoveryPhrase } from '/api/v0/v0.4/v0.4.0/index.mjs';
+  import { createSession, newUserKey, openUserKey, columnKey, createAppData, createSheets, generateRecoveryPhrase } from '/api/v0/v0.5/v0.5.0/index.mjs';
   const s = createSession({ clientId: CLIENT_ID });            // CLIENT_ID from cl-1.gcp's clients.json
   signInButton.onclick = () => s.signIn();                      // openid email profile
   driveButton.onclick = () => s.grant(['appdata', 'file']);     // asked for only when the user acts
@@ -34,15 +34,16 @@ const s = createSession({
   scopes: { metadata: 'https://www.googleapis.com/auth/gmail.metadata', send: 'https://www.googleapis.com/auth/gmail.send' },
   hosts: ['gmail.googleapis.com'],
   domain: 'riskmandate.ai',          // optional: only that Workspace domain's accounts
+  // or account: 'verified',         // v0.5.0, External clients: any Google account with a verified address
 });
 await s.signIn();                    // identity only; the account is checked before the token is held
 await s.grant(['metadata']);         // one feature at a time, from a user action
 ```
 
-Gmail (v0.3.0, reading v0.4.0):
+Gmail (v0.3.0, reading v0.4.0, changes v0.5.0):
 
 ```js
-import { createSession, createGmail, GMAIL_SCOPES, GMAIL_HOSTS } from '/api/v0/v0.4/v0.4.0/index.mjs';
+import { createSession, createGmail, GMAIL_SCOPES, GMAIL_HOSTS } from '/api/v0/v0.5/v0.5.0/index.mjs';
 const s = createSession({ clientId: CLIENT_ID, scopes: GMAIL_SCOPES, hosts: GMAIL_HOSTS, domain: 'riskmandate.ai' });
 const gmail = createGmail(s);
 await s.signIn(); await s.grant(['metadata']);
@@ -54,11 +55,20 @@ await s.grant(['send']); await gmail.reply(first, 'Thanks');
 Reading (v0.4.0), after the page has warned that read access covers the whole mailbox and the person pressed a button:
 
 ```js
-import { messageText } from '/api/v0/v0.4/v0.4.0/index.mjs';
+import { messageText } from '/api/v0/v0.5/v0.5.0/index.mjs';
 await s.grant(['readonly']);
 const { text, attachments } = messageText(await gmail.get(id, { full: true }));
 bodyElement.textContent = text;                          // never innerHTML
 const { messages } = await gmail.thread(first.threadId); // headers of the whole conversation
+```
+
+Changes (v0.5.0), after the page has said that modify also lets it read the whole mailbox and send:
+
+```js
+await s.grant(['modify']);
+await gmail.modifyLabels(id, { remove: ['UNREAD'] });   // mark read; { remove: ['INBOX'] } archives
+const draft = await gmail.createDraft({ to: 'bo@example.org', subject: 'Plan', text: 'Draft' });
+await gmail.sendDraft(draft.id);
 ```
 
 ## Modules
@@ -69,7 +79,7 @@ const { messages } = await gmail.thread(first.threadId); // headers of the whole
 | keystore.mjs | `newUserKey`, `openUserKey`, `columnKey`, `encryptCell`, `decryptCell`, `generateRecoveryPhrase` | none |
 | appdata.mjs | `createAppData(session)`: `read`, `write`, `remove`, `saveKeyBlob`, `loadKeyBlob` | drive.appdata |
 | sheets.mjs | `createSheets(session, { columnKey })`: `create`, `append`, `read`, `columns`; column A is `_row`, a random id per row | drive.file |
-| gmail.mjs | `createGmail(session)`: `labels`, `list`, `get` and `thread` (headers; `{ full: true }` with readonly), `send`, `reply`; `messageText(message)` (plain text, attachment list, no request) | gmail.metadata, gmail.readonly, gmail.send |
+| gmail.mjs | `createGmail(session)`: `labels`, `list`, `get` and `thread` (headers; `{ full: true }` with readonly), `send`, `reply` (with Cc), `replyAll`; with modify: `modifyLabels`, `modifyThread`, `trash`, `untrash`, `createLabel`, `createDraft`, `updateDraft`, `listDrafts`, `getDraft`, `sendDraft`; `messageText(message)` (plain text, attachment list, no request) | gmail.metadata, gmail.readonly, gmail.send, gmail.modify |
 | errors.mjs | `GoogleApiError` with `status` (HTTP, or 0 for a local refusal) | |
 
 Security notes: notes/security.md. Changes: notes/release.md.

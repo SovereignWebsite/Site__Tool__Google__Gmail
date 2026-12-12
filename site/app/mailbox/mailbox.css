@@ -75,3 +75,9 @@ dd { margin:0 }
 #thread-items li { margin-top:1rem; padding:1rem; background:var(--well); border-radius:var(--r-s) }
 #thread-items p { font-size:.9rem }
 .thread-body { margin-top:1rem; white-space:pre-wrap; line-height:1.65; unicode-bidi:plaintext }
+.manage > :first-child { margin-right:0 }
+.notice { padding:1rem; background:var(--well); border:1px solid var(--line-strong); border-radius:var(--r-s) }
+.notice > * + * { margin-top:.75rem }
+#undo-bar { margin-bottom:.75rem; padding:.5rem .75rem }
+#undo-bar > * + * { margin-top:0 }
+.addresses { margin:0; padding:0; list-style:none }

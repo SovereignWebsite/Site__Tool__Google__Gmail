@@ -1,3 +1,14 @@
+# v0.5.0 (13 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 2, for the Gmail pages after Dinis's scope decision (2026-12-12 23:32Z, recorded by cl-1.gcp in Site__Agent__GCP c26baba: Gmail scopes as the Email cell, metadata, readonly, send and modify; no gmail.compose). v0.1.0 to v0.4.0 stay published unchanged; v0.4.0 callers keep the same behaviour.
+
+- GMAIL_SCOPES.modify (gmail.modify, restricted). Google lets a modify token also read the whole mailbox and send, so a held modify now satisfies the metadata, readonly and send checks; ask for it only from a user action, after saying so.
+- Under modify, each permission-checked before any request: `modifyLabels(id, { add, remove })` and `modifyThread(id, { add, remove })` (label ids: read and unread via UNREAD, star via STARRED, archive by removing INBOX; at most 100 at a time, at least one); `trash(id)` and `untrash(id)` (no permanent delete); `createLabel(name)` (plain name, 1 to 225 characters, one line); drafts: `createDraft({ to, cc, subject, text })`, `updateDraft(id, {...})`, `listDrafts({ max, page })`, `getDraft(id)` (its text via messageText), `sendDraft(id)`; plain text with the same address and header rules as send.
+- `reply(original, text, { cc })` takes Cc. `replyAll(original, text)` writes to the Reply-To or From and copies the original To and Cc, without the signed-in address, each once. The sender-controlled To and Cc are split in one linear pass, refused above 16,000 characters, and each address goes through the same single parse (at most 50).
+- token.mjs: `createSession({ account: 'verified' })` for External clients (any Google account): the account is checked with each new token before it is held, as with a domain but without one: a verified email address is required, `email()` is set, and `signIn()` returns it; no hd hint is sent.
+- token.mjs: with a domain or `account: 'verified'`, a later sign-in or grant from another account than the one held is refused and its token revoked, and the held session stays ("This page is signed in as ... Sign out first to use another account."). Before, with a domain, another account of the same domain replaced the session. Sign out first to switch.
+- G28-3 (cl-1.security.semgrep aacda99, information): htmlToText lowercases ASCII only, so positions keep their length (U+0130 shifted them before; text output only).
+
 # v0.4.0 (12 Dec 2026)
 
 Minor release, by cl-1.google.dev@dinis gen 2 (G26 follow-up: reading mail for the Gmail pages). v0.1.x to v0.3.0 stay published unchanged; v0.3.0 callers keep the same behaviour.

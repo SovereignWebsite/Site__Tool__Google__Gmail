@@ -33,16 +33,21 @@ const parseScopes = (s) => String(s || '').split(/\s+/).filter(Boolean).map(norm
  * hosts   host names the token may be sent to (default: TOKEN_HOSTS)
  * domain  optional, e.g. 'example.org': only accounts of that Google Workspace domain are let in. The account is
  *         checked (userinfo, with the new token) before the token is held; a token from any other account is revoked.
+ * account optional, 'verified' (v0.5.0, for External clients): any Google account with a verified email address,
+ *         checked the same way, without a domain. With domain or account set, a later grant from another account than
+ *         the one held is refused and its token revoked (the held session stays); sign out first to switch.
  * env.gis: google.accounts.oauth2 (default: the one the GIS script puts on the page)
  * env.fetch: fetch (default: globalThis.fetch); env.now: () => milliseconds (default: Date.now)
  */
-export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, domain = null, env = {} } = {}) {
+export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, domain = null, account = null, env = {} } = {}) {
   const named = scopes ? { openid: 'openid', email: 'email', profile: 'profile', ...scopes } : { ...SCOPES };
   for (const [k, v] of Object.entries(named)) {
     if (!IDENTITY.includes(v) && !/^https:\/\/www\.googleapis\.com\/auth\/[a-z0-9._-]+$/.test(String(v))) throw new GoogleApiError(0, `not a Google scope: ${k}`);
   }
   for (const h of hosts) if (!HOST.test(String(h))) throw new GoogleApiError(0, `not a host name: ${h}`);
   if (domain !== null && !HOST.test(String(domain))) throw new GoogleApiError(0, `not a domain name: ${domain}`);
+  if (account !== null && account !== 'verified') throw new GoogleApiError(0, 'account must be "verified" or left out');
+  const CHECK = Boolean(domain) || account === 'verified';
   const ALLOWED = new Set(Object.values(named));
   const NOT_THIS_DOMAIN = domain ? `This tool works only with ${domain} accounts. Your account was not let in; nothing was shared.` : '';
   const gisOf = () => env.gis ?? globalThis.google?.accounts?.oauth2;
@@ -69,7 +74,11 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
     if (!res.ok) throw new GoogleApiError(res.status, 'could not check which account signed in');
     const me = await res.json();
     const email = String(me.email || '').toLowerCase();
-    if (!email.endsWith(`@${domain}`) || me.email_verified !== true || (me.hd !== undefined && me.hd !== domain)) throw new GoogleApiError(403, NOT_THIS_DOMAIN);
+    if (domain) {
+      if (!email.endsWith(`@${domain}`) || me.email_verified !== true || (me.hd !== undefined && me.hd !== domain)) throw new GoogleApiError(403, NOT_THIS_DOMAIN);
+    } else if (me.email_verified !== true || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      throw new GoogleApiError(403, 'Your Google account could not be verified (it needs a verified email address). Your account was not let in; nothing was shared.');
+    }
     return email;
   }
 
@@ -100,12 +109,17 @@ export function createSession({ clientId = '', scopes, hosts = TOKEN_HOSTS, doma
             return reject(new GoogleApiError(403, extra.length ? `token has more access than was asked: ${extra.join(' ')}` : `access not granted: ${missing.join(' ')}`));
           }
           const held = { value: r.access_token, expires: now() + (Number(r.expires_in) || 0) * 1000, scopes: new Set(granted), email: '' };
-          if (domain) {
+          if (CHECK) {
             try { held.email = await checkAccount(held); } catch (e) { await revoke(held.value); return reject(e instanceof GoogleApiError ? e : new GoogleApiError(0, 'could not check which account signed in')); }
+          }
+          // A later grant must come from the account already held (v0.5.0); sign out first to switch.
+          if (CHECK && token && token.expires > now() && token.email && held.email !== token.email) {
+            await revoke(held.value);
+            return reject(new GoogleApiError(403, `This page is signed in as ${token.email}. Sign out first to use another account.`));
           }
           token = held;
           wanted = new Set(asked);
-          resolve({ scopes: granted, ...(domain ? { email: held.email } : {}) });
+          resolve({ scopes: granted, ...(CHECK ? { email: held.email } : {}) });
         },
         error_callback: (e) => reject(new GoogleApiError(401, `sign-in did not finish: ${e?.type || 'unknown'}`)),
       });

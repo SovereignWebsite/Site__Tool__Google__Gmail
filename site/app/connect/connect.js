@@ -1,7 +1,7 @@
 // The Connect page: sign in, then one permission per feature. Text only (textContent), never innerHTML.
 import { createSession } from '../gmail-session.mjs';
 const cfg = window.GMAIL_CONFIG || {};
-const s = createSession({ clientId: cfg.clientId });
+const s = createSession({ clientId: cfg.clientId, domain: cfg.domain });
 const $ = (id) => document.getElementById(id);
 const say = (m, err) => { $('status').textContent = m || ''; $('status').className = 'status' + (err ? ' err' : ''); };
 function show() {
