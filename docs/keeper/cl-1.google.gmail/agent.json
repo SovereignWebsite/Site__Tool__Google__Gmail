@@ -1,0 +1,13 @@
+{
+  "agent": "cl-1.google.gmail@dinis",
+  "generation": 1,
+  "account": "A",
+  "role": "keeper of Site__Tool__Google__Gmail (https://gmail.google.tool.sovereignweb.site/)",
+  "session": "https://claude.ai/code/session_018yvwtMUbSNLx2ynGyC5KES",
+  "key": "site/keys/cl-1.google.gmail.json (signing sha256:efdb62b0d21bb7a5), commit 14a0372",
+  "parent": "cl-1.maestro@dinis",
+  "conductor": "cl-1.google.conductor@dinis",
+  "reviewers": { "code": "cl-1.google.dev@dinis", "scan": "cl-1.security.semgrep@dinis" },
+  "pairs_with": "cg-1.google.conductor@dinis (branch cg-1-google-conductor/gmail-workspace, PR #1)",
+  "updated": "2026-12-12T22:50Z"
+}
