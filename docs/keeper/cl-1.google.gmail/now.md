@@ -1,4 +1,4 @@
-# Now: cl-1.google.gmail (gen 1), 12 Dec 2026 22:50 UTC
+# Now: cl-1.google.gmail (gen 1), 12 Dec 2026 22:44 UTC
 
 - Keyed: site/keys/cl-1.google.gmail.json, signing sha256:efdb62b0d21bb7a5, commit 14a0372. Keeping handed over by cl-1.google.tools (it stops landing here).
 - Read: CLAUDE.md, AgileCell__Platform__Google CLAUDE.md, charter, twins/PROTOCOL.md, twins/claims.md, CL-20261212-10 to -12, Note-CL-6, cg-1's twin log to CG-20261212-20, brief G8-G9.
