@@ -7,7 +7,7 @@
 ## Landing order
 1. Done: G17 v0.4.0 published on Appdata dev bc7b2ff.
 2. Done: G28 landed on dev 8f7c8c3 (squash of google-gmail/g28-session ab138c0; review cl-1.google.dev PASS; Semgrep aacda99 PASS; verify-change OK). Whole-tree scan of 8f7c8c3 asked. Site wiring is owned here, G17 by cl-1.google.dev.
-3. ChatGPT PR #1 (head 58d16bc, mailbox parity): asked to rebase on dev 8f7c8c3 dropping the 1d2d646 merge (PR comment, and via the conductor's twins/); review and scan of its exact head; signed squash with PR: and Co-authored-by trailers.
+3. Done: ChatGPT PR #1 (mailbox) landed as dev 5b4d17c (squash of 25a8d9c; review cl-1.google.dev PASS; Semgrep PASS 25a8d9c; verify-change OK); PR closed. Whole-tree scan of 5b4d17c asked.
 
 ## Waiting on Dinis
 - G8: the gmail-tool Web client in RiskMandate Internal (origin https://gmail.google.tool.sovereignweb.site), guided by cl-1.gcp; public client ID into site/app/config.js.
@@ -18,5 +18,6 @@
 - ~23:00Z: "And I think we're going to have to create a new Google project, right? With access to this, which basically is going to ask for access to email and try to get it all kind of happening. Which, I would like this to also done with external, not just internal. So let's make this as professional as possible. And remember that the point here is not to replace, this is not a Google phishing thing. Is we make it clear this is not Google, but I want to make sure that we are able to access the Google stuff like we did with the email cell."
 - Done: guide for a new External project asked of cl-1.gcp (no console change without Dinis). Open with Dinis: gmail.modify and gmail.compose; recording in twins/ (needs a key file outside twins/).
 
-## PR #1
-- Head ba92c14 (dev merged in, html-validate fix, USERINFO_URL nit). cl-1.google.dev PASS on 28bdd5f, confirming ba92c14; Semgrep asked for ba92c14.
+## Next
+- FORKING.md (draft with cl-1.devrel, 0fe5b42): relative links and domain from CNAME at build, configurable account domain, /app/setup/.
+- Waiting on Dinis: licence; app name, host and first scopes for the External project (cl-1.gcp guide 47e650d); gmail.modify and gmail.compose; deleting landed branches; repo topics; key in AgileCell__Platform__Google.

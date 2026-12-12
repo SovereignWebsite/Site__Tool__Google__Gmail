@@ -50,7 +50,7 @@ window.GMAIL_CONFIG = { clientId: 'YOUR-ID.apps.googleusercontent.com' };
 Commit to `dev`. The Pages workflow builds, checks and deploys; watch it under **Actions**.
 
 ## 5. Sign in
-Open `<your origin>/app/mailbox/` **(coming: the mailbox pages are not on `dev` yet)**, choose **Sign in**, and pick your account. The page asks first for headers only (labels and the message list). Opening a message or searching asks for read access, after telling you that read access covers the whole mailbox. Sending asks for send access only after you have reviewed the message.
+Open `<your origin>/app/mailbox/`, choose **Sign in**, and pick your account. The page asks first for headers only (labels and the message list). Opening a message or searching asks for read access, after telling you that read access covers the whole mailbox. Sending asks for send access only after you have reviewed the message.
 
 To remove the app's access at any time: https://myaccount.google.com/permissions
 
