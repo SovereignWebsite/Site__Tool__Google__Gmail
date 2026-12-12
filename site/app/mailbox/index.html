@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src https://gmail.googleapis.com https://openidconnect.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/app/core/tool.css">
+<title>Mailbox · Sovereign Website mail</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sovereign Website mail, a variation of Gmail">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://gmail.google.tool.sovereignweb.site/app/mailbox/">
+<meta property="og:title" content="Mailbox · Sovereign Website mail">
+<meta property="og:description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search and send plain text mail. Not affiliated with or endorsed by Google.">
+<meta property="og:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sovereign Website mail, a variation of Gmail">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mailbox · Sovereign Website mail">
+<meta name="twitter:description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search and send plain text mail. Not affiliated with or endorsed by Google.">
+<meta name="twitter:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://gmail.google.tool.sovereignweb.site/app/mailbox/">
+<meta name="description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search and send plain text mail. Not affiliated with or endorsed by Google.">
+<link rel="stylesheet" href="./mailbox.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to mailbox</a>
+<header class="bar">
+  <h1 class="brand-h1"><a class="brand" href="/"><span class="envelope" aria-hidden="true"></span>Sovereign Website mail</a></h1>
+  <nav class="links" aria-label="This site"><a href="/designs/">Designs</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a></nav>
+</header>
+<main id="main">
+  <noscript>Enable JavaScript to open this mailbox.</noscript>
+  <div id="account" class="tools" hidden>
+    <span id="mode" class="mode"></span><span id="email"></span>
+    <button id="signout" type="button">Sign out</button>
+  </div>
+  <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+  <div id="workspace">
+    <section id="welcome">
+      <p class="eyebrow">Mailbox</p>
+      <h2>Read and send mail</h2>
+      <p class="lead">Try the community garden inbox, or sign in with your work account. You can check every message before it goes out.</p>
+      <div class="choices">
+        <section class="panel">
+          <h3>Sample mailbox</h3>
+          <p>Find the seed swap invitation and reply to Maya. Everything happens on this page. Nobody receives an email.</p>
+          <button id="sample" type="button" class="primary">Open sample inbox</button>
+        </section>
+        <section class="panel">
+          <h3>Your Google account</h3>
+          <p>For riskmandate.ai accounts. Sign in first, then choose which mail permissions to grant.</p>
+          <p id="unavailable" class="muted">Google sign-in needs a client ID configured for this site.</p>
+          <div id="configured" hidden>
+            <label id="client-label" class="field" hidden><span>Google client</span><select id="client"></select></label>
+            <button id="prepare" type="button">Load Google sign-in</button>
+            <button id="signin" type="button" hidden>Sign in with Google</button>
+          </div>
+        </section>
+      </div>
+      <p class="muted">Mail and sign-in details stay in memory. Leaving this page clears the session and unsent messages.</p>
+    </section>
+    <section id="permission" class="panel narrow" hidden>
+      <h2>Show your inbox</h2>
+      <p>Allow access to labels and message headers across your mailbox, including senders, subjects and dates. Opening messages, searching and sending are separate choices.</p>
+      <button id="list" type="button" class="primary">Allow headers and list mail</button>
+    </section>
+    <div id="browse" hidden>
+      <aside aria-label="Mailbox controls">
+        <button id="compose" type="button" class="primary">Compose</button>
+        <nav id="labels" aria-label="Folders and labels"></nav>
+        <details class="keyboard">
+          <summary>Keyboard shortcuts</summary>
+          <label><input id="shortcuts" type="checkbox" autocomplete="off"> Enable shortcuts</label>
+          <p>In the list, use J and K to move, Enter to open, / to search and C to compose.</p>
+          <p>In a message, use R to reply, F to forward and U to go back. Escape always goes back from a message.</p>
+        </details>
+      </aside>
+      <section class="panel inbox">
+        <div class="tools">
+          <h2 id="title" tabindex="-1">Inbox</h2>
+          <button id="refresh" type="button">Refresh</button>
+        </div>
+        <div class="tools search" role="search">
+          <label class="sr" for="query">Search all mail</label>
+          <input type="search" id="query" placeholder="Search all mail" autocomplete="off" spellcheck="false" maxlength="256" aria-describedby="access">
+          <button id="search" type="button" aria-describedby="access">Search</button>
+          <button id="clear" type="button" hidden>Clear</button>
+        </div>
+        <p id="access" class="small"></p>
+        <div id="messages"></div>
+        <div class="tools pager">
+          <span id="count" class="muted"></span>
+          <button id="previous" type="button">Previous</button>
+          <button id="next" type="button">Next</button>
+        </div>
+      </section>
+    </div>
+    <section id="reader" class="panel narrow" hidden>
+      <div class="tools">
+        <button id="back" type="button">Back to list</button>
+        <button id="reply" type="button" class="primary">Reply</button>
+        <button id="forward" type="button">Forward</button>
+      </div>
+      <h2 id="subject" tabindex="-1" dir="auto"></h2>
+      <dl>
+        <dt>From</dt><dd id="from" dir="auto"></dd>
+        <dt>To</dt><dd id="recipients" dir="auto"></dd>
+        <dt id="cc-label">Cc</dt><dd id="cc" dir="auto"></dd>
+        <dt>Date</dt><dd id="date"></dd>
+      </dl>
+      <div id="body" class="letter" dir="auto"></div>
+      <p class="muted small">Plain text only. Images, HTML and attachments stay closed. Reading here leaves the unread flag unchanged.</p>
+    </section>
+    <section id="editor" class="panel narrow" hidden>
+      <h2 id="compose-title">New message</h2>
+      <label class="field"><span>To · one email address</span><input id="to" type="email" autocomplete="off" spellcheck="false" dir="ltr"></label>
+      <label class="field"><span>Subject</span><input id="topic" type="text" maxlength="240" autocomplete="off" spellcheck="false" dir="auto"></label>
+      <label class="field"><span>Message · plain text</span><textarea id="text" autocomplete="off" spellcheck="false" dir="auto"></textarea></label>
+      <div class="tools">
+        <button id="review" type="button" class="primary">Review message</button>
+        <button id="discard" type="button">Discard</button>
+      </div>
+    </section>
+    <section id="preview" class="panel narrow" hidden>
+      <h2 id="review-title" tabindex="-1">Review message</h2>
+      <dl>
+        <dt>From</dt><dd id="review-from"></dd>
+        <dt>To</dt><dd id="review-to" dir="ltr"></dd>
+        <dt>Subject</dt><dd id="review-subject" dir="auto"></dd>
+      </dl>
+      <div id="review-text" class="letter" dir="auto"></div>
+      <p id="instructions"></p>
+      <div class="tools">
+        <button id="allow" type="button">Allow sending with Gmail</button>
+        <button id="send" class="primary" type="button" hidden>Confirm and send</button>
+        <button id="edit" type="button">Edit</button>
+      </div>
+    </section>
+  </div>
+</main>
+<footer class="tool-foot small muted">Not affiliated with or endorsed by Google. <a href="https://github.com/SovereignWebsite/Site__Tool__Google__Gmail">Source on GitHub</a></footer>
+<script src="/app/config.js"></script>
+<script type="module" src="./mailbox.mjs"></script>
+</body>
+</html>
