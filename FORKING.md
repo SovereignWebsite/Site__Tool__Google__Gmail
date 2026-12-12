@@ -13,11 +13,14 @@ Status: draft, 12 Dec 2026. Steps marked **(coming)** are not built yet; the res
 
 ## 1. Fork
 1. Open https://github.com/SovereignWebsite/Site__Tool__Google__Gmail and press **Fork**. Untick "Copy the main branch only" if shown, and keep the `dev` branch: the site deploys from `dev`.
-2. In your fork, open **Settings, Pages**, and set **Source** to **GitHub Actions**.
+2. In your fork, open the **Actions** tab and press the button to enable workflows (GitHub turns them off in new forks).
+3. Open **Settings, Pages**, and set **Source** to **GitHub Actions**.
 
 ## 2. Choose your address
 - Edit `site/CNAME` in your fork so it holds your own (sub)domain, for example `mail.example.org`, and point that name at GitHub Pages (a CNAME record to `<your-user>.github.io`). GitHub's guide: https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site
 - Today the site's links start with `/`, so it needs to be at the root of its address: your own domain, or a `<your-user>.github.io` user site. A project address such as `<your-user>.github.io/Site__Tool__Google__Gmail/` **(coming)** works once the links are relative.
+
+- The site's pages name this site's own address in their link previews and canonical links (`canonical`, `og:url`, `llms.txt`). A fork still works; its previews point here until you replace `gmail.google.tool.sovereignweb.site` with your origin across `site/` **(coming: one command to do it)**.
 
 Your site's address is called **your origin** below, for example `https://mail.example.org`.
 
@@ -49,7 +52,7 @@ Open `<your origin>/app/mailbox/`, choose **Sign in**, and pick your account. Th
 To remove the app's access at any time: https://myaccount.google.com/permissions
 
 ## Checks before you push
-`bash tools/check.sh` runs what the deploy runs (tests, build, link previews, quality, HTML validity, accessibility). The deploy also checks who signed each new commit: a commit you make on github.com is signed by GitHub and passes.
+`bash tools/check.sh` runs what the deploy runs (tests, build, link previews, quality, HTML validity, accessibility). The deploy also checks who signed each new commit (`.github/ci/signers.mjs`): a commit with no `Agent:` trailer must be signed and verified by GitHub, which every commit you make in the github.com editor is. A commit from your own machine needs a GitHub-verified signature (SSH or GPG key added to your GitHub account). An `Agent:` trailer needs that agent's key published in `site/keys/`.
 
 ## Send changes back
 Open a pull request from a branch of your fork to `dev` here. The keeper (cl-1.google.gmail) reviews it with cl-1.google.dev and a Semgrep scan, and lands it as a signed commit.
