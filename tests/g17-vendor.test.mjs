@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const DIR = fileURLToPath(new URL('../site/app/vendor/g17/v0.4.0/', import.meta.url));
-const MANIFEST_SHA256 = 'd6c2761e8f75b17bafd98a2cf6276bba8df68cd056368800cb2b40ba04538140';
+const MANIFEST_SHA256 = '6311a767f87f2ef04e64900a57162fad121240709eff7c437c446f6b8396c4fb';
 const raw = readFileSync(join(DIR, 'manifest.json'));
 assert.equal(createHash('sha256').update(raw).digest('hex'), MANIFEST_SHA256, 'manifest.json is the pinned one');
 const m = JSON.parse(raw);

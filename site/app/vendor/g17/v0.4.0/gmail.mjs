@@ -30,6 +30,7 @@ function addresses(v, what) {
   const list = (Array.isArray(v) ? v : [v]).filter((x) => x !== undefined && x !== '');
   if (list.length > 50) throw new GoogleApiError(0, `at most 50 addresses in ${what}`);
   return list.map((a) => {
+    if (String(a).length > 320) throw new GoogleApiError(0, `not an email address in ${what}: too long`); // G28-2: before any pattern
     const s = noBreak(a, what).trim();
     const bare = BARE.exec(s);
     if (bare && (s[0] === '<') === s.endsWith('>')) return bare[1];
@@ -58,7 +59,9 @@ const CHARSETS = new Set(['utf-8', 'utf8', 'us-ascii', 'ascii', 'iso-8859-1', 'l
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 function bytesOf(data) {
   const s = atob(String(data).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+  const b = new Uint8Array(s.length);
+  for (let k = 0; k < s.length; k++) b[k] = s.charCodeAt(k);
+  return b;
 }
 function decodePart(p) {
   const ct = (p.headers || []).find((h) => String(h.name).toLowerCase() === 'content-type')?.value || '';
@@ -70,16 +73,46 @@ const entity = (m, e) => {
   if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 && !(n >= 0xd800 && n < 0xe000) ? String.fromCodePoint(n) : ''; }
   return ENTITIES[e.toLowerCase()] ?? m;
 };
-// HTML mail to plain text: drop head, script and style with their content, turn block ends into line breaks,
-// drop every other tag, then decode entities. The result is text for textContent, never markup.
+// HTML mail to plain text, in one linear pass (G28-1: no backtracking patterns on sender-controlled input).
+// Comments, and head, script, style and title with their content, are dropped; block tags become line breaks; every
+// other tag is dropped; entities are decoded. An unclosed comment, block or tag drops the rest of the mail, so nothing
+// hidden is shown and nothing is scanned twice. A "<" that starts no tag is text, as in HTML. The result is text for
+// textContent, never markup.
+const MAX_HTML = 2000000;
+const SKIP = new Set(['head', 'script', 'style', 'title']);
+const BLOCK = new Set(['br', 'p', 'div', 'li', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'hr']);
 function htmlToText(html) {
-  return String(html)
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/<(head|script|style|title)\b[\s\S]*?<\/\1\s*>/gi, '')
-    .replace(/<(br|\/p|p|\/div|div|\/li|li|\/tr|tr|\/h[1-6]|h[1-6]|\/blockquote|blockquote|hr)\b[^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
+  const s = String(html).slice(0, MAX_HTML), low = s.toLowerCase();
+  const out = [];
+  let i = 0, j = 0; // i: start of the text not yet kept; j: where to look for the next "<"
+  for (;;) {
+    const lt = s.indexOf('<', j);
+    if (lt < 0) { out.push(s.slice(i)); break; }
+    const c = low[lt + 1] || '';
+    if (!(c >= 'a' && c <= 'z') && c !== '/' && c !== '!' && c !== '?') { j = lt + 1; continue; } // text, quickly
+    const tag = /^<(\/?)([a-z][a-z0-9]{0,15})?/.exec(low.slice(lt, lt + 18));
+    const comment = low.startsWith('<!--', lt);
+    if (!comment && !tag[2] && !tag[1] && low[lt + 1] !== '!' && low[lt + 1] !== '?') { j = lt + 1; continue; } // text
+    out.push(s.slice(i, lt));
+    let next;
+    if (comment) { const end = s.indexOf('-->', lt + 4); next = end < 0 ? -1 : end + 3; } else {
+      const gt = s.indexOf('>', lt + 1);
+      const name = tag[2] || '';
+      if (gt >= 0 && !tag[1] && SKIP.has(name)) {
+        const close = low.indexOf(`</${name}`, gt + 1);
+        const cg = close < 0 ? -1 : s.indexOf('>', close);
+        next = cg < 0 ? -1 : cg + 1;
+      } else {
+        next = gt < 0 ? -1 : gt + 1;
+        if (gt >= 0 && BLOCK.has(name)) out.push('\n');
+      }
+    }
+    if (next < 0) break; // unclosed: drop the rest
+    i = j = next;
+  }
+  return out.join('')
     .replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z]{2,8});/g, entity)
-    .replace(/ /g, ' ')
+    .replace(/\u00a0/g, ' ')
     .split('\n').map((l) => l.replace(/[ \t]+/g, ' ').trim()).join('\n')
     .replace(/\n{3,}/g, '\n\n').trim();
 }

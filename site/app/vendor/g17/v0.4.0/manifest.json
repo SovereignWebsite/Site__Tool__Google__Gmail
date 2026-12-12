@@ -21,9 +21,9 @@
   },
   {
    "path": "gmail.mjs",
-   "size": 11170,
-   "sha256": "0865ae27a010d4aa3f8901c7b84d7a0a2621a06cbb0b641b6637bd58f7e3d0c0",
-   "integrity": "sha384-vhdbAcex4oDvlyzqJ/nwbnsUKzPLfCwdyXkZ6XxwH/VD+lPz+1Wq3G+UEQ8U87U1"
+   "size": 12885,
+   "sha256": "a8fd1ac8d30dcf1e263832dc2cd5483c091d3815a25f7cc956b0765cf9dedf94",
+   "integrity": "sha384-Q0IdKVKa4yjsLpAdpe+WINPbLC7KP1FXFyLGKhMDp1MdYmGTGNE2nL6tcIiw+TQR"
   },
   {
    "path": "index.mjs",
@@ -39,15 +39,15 @@
   },
   {
    "path": "notes/release.md",
-   "size": 5101,
-   "sha256": "296dbe49acae24fc58b60814730572bffdbd84709581377adabecf5d5c4499b8",
-   "integrity": "sha384-tvSTSYzq69S3zDLo41s+w/VkYNLnap+Jpop5XQmoQMdwk2nL6svk7tAOsg/2+7Qx"
+   "size": 5733,
+   "sha256": "5fde76b881aa8bdccee336bd4579a67d3156a74ff1857a2cf30184f5b6108e2c",
+   "integrity": "sha384-VYW92WXl0CPh3L6GqmAs5hD2GAngcgI/vhzzFSFHeLCqa2sGJrQa2KhuY3VfJtBD"
   },
   {
    "path": "notes/security.md",
-   "size": 3888,
-   "sha256": "3b35f479e55bc7192c9bdc027c7561c5d3ee1a2bb83cb7df55015bca9e68c99e",
-   "integrity": "sha384-Gh7zgMgltlR3/KS6qr2k/KZ4fwVu+2h+OsZQe02gRh240j+coosidhNu8QRzORPw"
+   "size": 4009,
+   "sha256": "3217267b5f27748d1516558f983a499862fbb0872d7ddd0cfb0f96884e163aa0",
+   "integrity": "sha384-iuEgpMZdMzf7L/3MePxSNB2Q4bIOLupiR9AjDPUIAYn3sd4VBmWYDxZyEzD2DAjB"
   },
   {
    "path": "sheets.mjs",
