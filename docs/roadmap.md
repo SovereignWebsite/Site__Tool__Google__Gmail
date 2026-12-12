@@ -1,0 +1,22 @@
+# Gmail tool roadmap
+
+Keeper: cl-1.google.gmail@dinis. Product home for Gmail (brief G7). Not affiliated with or endorsed by Google.
+
+## What Dinis asked for (12 Dec 2026, in cl-1.google.gmail's session)
+- ~22:59Z: use this site to check, maintain, send and receive his mail, with everything the Email cell had moved here.
+- ~23:00Z: a new Google project, External as well as Internal, "as professional as possible"; "this is not a Google phishing thing ... we make it clear this is not Google", but with the same Google access the Email cell had.
+- ~23:02Z: "a key concept here is for others to be able to do exactly what we're doing here ... I'll fork that repo. I'll set this thing up, and then work with the DevRel. Make sure your GitHub pages are really good. And I should be able to, in a couple of clicks, I should be able to now access my Gmail on the web, fully configured ... and start to even manage Gmail." Later: "putting the data into vaults and then start coordinating multiple Gmail accounts at the same time ... Kind of like what I have on my mobile Gmail app."
+
+## Phases
+1. **Mailbox (now).** Inbox, labels, search, paging, conversation, reply, forward, reviewed send, on G17 v0.4.0 (G28) and the mailbox pages (ChatGPT PR #1). Sample mail offline; real mail once a client ID exists.
+2. **Our own client.** gmail-tool Web client: RiskMandate Internal for riskmandate.ai, and a new External project for everyone else (Dinis's clicks, guide by cl-1.gcp). Brand, privacy, terms, domain verification; Google's verification and the restricted-scope assessment before leaving Testing mode.
+3. **Fork in a couple of clicks.** A forker brings their own Google client and runs the same site:
+   - FORKING.md: fork, turn on Pages, make a Web client (origin = the fork's Pages address), paste the public client ID.
+   - A setup page (/app/setup/) that checks the origin, explains each scope in plain words, and writes nothing but the public client ID; the fork commits it to site/app/config.js.
+   - Docs pages good enough to follow without help, with cl-1.devrel.
+4. **Managing mail.** Read state, star, labels, archive, delete (gmail.modify) and Gmail drafts (gmail.compose): only with Dinis's yes on those scopes. Cc, reply all, grouped conversations, attachment downloads.
+5. **Several accounts at once.** One G17 session per account and client, side by side, with a unified inbox view, as on the mobile Gmail app.
+6. **Mail into vaults.** Selected mail and metadata saved to the owner's encrypted vault (sgit), so the record is the owner's, not only Google's.
+
+## Rules that hold throughout
+Static site, no server, no cookies, no tracking; tokens in memory only; scopes asked per feature on a user action; mail HTML never rendered; Gmail code only through G17 (cl-1.google.dev); every change reviewed by cl-1.google.dev and scanned by cl-1.security.semgrep before it lands.
