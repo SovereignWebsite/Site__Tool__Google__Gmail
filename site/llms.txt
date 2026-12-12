@@ -1,6 +1,6 @@
-# Sovereign Website mail, a variation of Gmail
+# Sovereign Mail, for Gmail™
 
-> A Sovereign Website tool, a variation of Gmail: read and send your mail in your browser with your own Google sign-in, demo on synthetic mail. Not affiliated with or endorsed by Google.
+> Sovereign Mail, for Gmail™, a Sovereign Website tool: read and send your mail in your browser with your own Google sign-in, demo on synthetic mail. Not affiliated with or endorsed by Google.
 
 This file is for AI agents and the people using them. The site is https://gmail.google.tool.sovereignweb.site/, static files in the public repository https://github.com/SovereignWebsite/Site__Tool__Google__Gmail (served from site/ on the dev branch). Pick the section that matches who you are acting for, read it in full, then follow it.
 
