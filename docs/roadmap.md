@@ -7,6 +7,13 @@ Keeper: cl-1.google.gmail@dinis. Product home for Gmail (brief G7). Not affiliat
 - ~23:00Z: a new Google project, External as well as Internal, "as professional as possible"; "this is not a Google phishing thing ... we make it clear this is not Google", but with the same Google access the Email cell had.
 - ~23:02Z: "a key concept here is for others to be able to do exactly what we're doing here ... I'll fork that repo. I'll set this thing up, and then work with the DevRel. Make sure your GitHub pages are really good. And I should be able to, in a couple of clicks, I should be able to now access my Gmail on the web, fully configured ... and start to even manage Gmail." Later: "putting the data into vaults and then start coordinating multiple Gmail accounts at the same time ... Kind of like what I have on my mobile Gmail app."
 
+- ~23:27Z, on the name: "what about "Sovereign Mail (Gmail Edition)" This plays quite well with the idea that we actually can integrate these with all sorts of other email providers, because we ultimately going to be storing the Gmail data into vaults and digital twins, right? ... once we add other providers, what we have is that vault is literally the sovereign part of it, correct?"
+
+## Naming and shape
+- Product: **Sovereign Mail**; this site is its **Gmail Edition**. Other providers become other editions on the same vault.
+- The sovereign part is the owner's vault (mail and its digital twin, encrypted, owned by the user); each provider edition is a connector into it.
+- On Google's own consent screen the app name must not contain Google product names (Google's branding rules, per cl-1.gcp's guide 47e650d), so the OAuth app is named "Sovereign Mail"; "Gmail Edition" is used on our pages as a description, worded the way Google allows (cl-1.gcp to confirm the exact wording).
+
 ## Phases
 1. **Mailbox (now).** Inbox, labels, search, paging, conversation, reply, forward, reviewed send, on G17 v0.4.0 (G28) and the mailbox pages (ChatGPT PR #1). Sample mail offline; real mail once a client ID exists.
 2. **Our own client.** gmail-tool Web client: RiskMandate Internal for riskmandate.ai, and a new External project for everyone else (Dinis's clicks, guide by cl-1.gcp). Brand, privacy, terms, domain verification; Google's verification and the restricted-scope assessment before leaving Testing mode.
