@@ -45,6 +45,68 @@ export function replyFields(original) {
   return { to, subject };
 }
 
+// Reply all, worked out as G17 v0.5.0 replyAll does (gmail.mjs): To is the Reply-To or From, Cc is the original To
+// and Cc, without that address or the signed-in one, once each (case ignored). G17 does not export its parser, so
+// this follows its rules (split on commas outside quotes and brackets; a bare address, or a name and the address in
+// matched brackets) and then keeps the address only. Anything it cannot check refuses the whole reply all.
+export const MAX_RECIPIENTS = 50;
+const MAX_LIST = 50 * 320;
+const EMAIL = "[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+";
+const BARE = new RegExp(`^<?(${EMAIL})>?$`);
+const NAMED = new RegExp(`^(?:"[^"\\\\]*"|[^<>@",;\\\\]*?)\\s*<(${EMAIL})>$`);
+function splitList(header) {
+  const s = String(header || '');
+  if (s.length > MAX_LIST) throw new Error('This message has too many recipients to reply to all.');
+  const out = [];
+  let quoted = false, angle = false, start = 0;
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k];
+    if (c === '"' && !angle) quoted = !quoted;
+    else if (c === '<' && !quoted) angle = true;
+    else if (c === '>' && !quoted) angle = false;
+    else if (c === ',' && !quoted && !angle) { out.push(s.slice(start, k)); start = k + 1; }
+  }
+  out.push(s.slice(start));
+  return out.map((x) => x.trim()).filter(Boolean);
+}
+function plainAddress(item) {
+  const unsafe = 'This message has an address this page cannot check. Reply to the sender only.';
+  if (item.length > 320 || controls.test(item)) throw new Error(unsafe);
+  const bare = BARE.exec(item);
+  const found = bare && (item[0] === '<') === item.endsWith('>') ? bare[1] : NAMED.exec(item)?.[1];
+  if (!found) throw new Error(unsafe);
+  try { return recipient(found); } catch { throw new Error(unsafe); }
+}
+
+/** replyAllFields(original, me) -> { to, cc: [addresses], subject }: exactly the recipients replyAll sends to. */
+export function replyAllFields(original, me = '') {
+  const { to, subject } = replyFields(original);
+  const h = original.headers;
+  const seen = new Set([to.toLowerCase(), String(me).toLowerCase()]);
+  const cc = [];
+  for (const item of [...splitList(h.to), ...splitList(h.cc)]) {
+    const a = plainAddress(item);
+    if (seen.has(a.toLowerCase())) continue;
+    seen.add(a.toLowerCase());
+    cc.push(a);
+    if (cc.length + 1 > MAX_RECIPIENTS) break;
+  }
+  if (cc.length + 1 > MAX_RECIPIENTS) {
+    throw new Error(`Reply all is limited to ${MAX_RECIPIENTS} recipients and this message has more. Reply to the sender instead.`);
+  }
+  return { to, cc, subject };
+}
+
+// Only Gmail's own system labels this page uses, or a user label id from labels().
+const LABEL = /^(?:INBOX|UNREAD|STARRED|IMPORTANT|SPAM|Label_[A-Za-z0-9_-]{1,64})$/;
+export function labelChange(add, remove) {
+  const ok = (list) => Array.isArray(list) && list.length <= 10 && list.every((l) => typeof l === 'string' && LABEL.test(l));
+  if (!ok(add) || !ok(remove) || add.some((l) => remove.includes(l)) || !add.length && !remove.length) {
+    throw new Error('Not a label change this page makes.');
+  }
+  return { add: [...add], remove: [...remove] };
+}
+
 function replyTarget(original) {
   const { to, subject } = replyFields(original);
   const id = original.headers['message-id'];
@@ -168,12 +230,6 @@ export function createMailbox({ clientId, domain, env = {} } = {}) {
     return { messages, next: result.next };
   }
 
-  const LABEL = /^(?:INBOX|UNREAD|STARRED|IMPORTANT|SPAM|Label_[A-Za-z0-9_-]{1,64})$/;
-  function labelChange(add, remove) {
-    const ok = (list) => Array.isArray(list) && list.length <= 10 && list.every((l) => typeof l === 'string' && LABEL.test(l));
-    if (!ok(add) || !ok(remove) || add.some((l) => remove.includes(l))) throw new Error('Not a label change this page makes.');
-    return { add: [...add], remove: [...remove] };
-  }
   async function change(message, operation) {
     const start = generation;
     requireCurrent(start);
@@ -229,6 +285,18 @@ export function createMailbox({ clientId, domain, env = {} } = {}) {
       const target = replyTarget(original);
       validateDraft({ to: target.headers.from, subject: target.headers.subject, text });
       return session.gmail.reply(target, text);
+    }),
+    // reviewed: the Cc list the person confirmed. It is worked out again here and must match, then G17 gets only
+    // those plain addresses, so its own reply-all rules leave the list as it was shown.
+    replyAll: (original, text, reviewed) => deliver(() => {
+      if (owners.get(original) !== generation) throw new Error('Reopen the message in this account before replying.');
+      const target = replyTarget(original);
+      const { cc } = replyAllFields(original, session.email());
+      if (!Array.isArray(reviewed) || reviewed.length !== cc.length || cc.some((a, i) => a !== reviewed[i])) {
+        throw new Error('The recipients changed. Review the reply again.');
+      }
+      validateDraft({ to: target.headers.from, subject: target.headers.subject, text });
+      return session.gmail.replyAll({ ...target, headers: { ...target.headers, to: cc.join(', ') } }, text);
     }),
   };
 }

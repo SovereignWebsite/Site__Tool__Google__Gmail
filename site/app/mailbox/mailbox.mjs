@@ -1,5 +1,5 @@
 // One page owns the entire session. Changing client or account requires signing out.
-import { createMailbox, replyFields, validateDraft } from './mail.mjs';
+import { createMailbox, replyAllFields, replyFields, validateDraft } from './mail.mjs';
 import { createSample } from './sample.mjs';
 
 function loadIdentity(doc) {
@@ -70,7 +70,8 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   }
   function clearComposer() {
     for (const id of ['topic', 'to', 'text']) $(id).value = '';
-    for (const id of ['review-from', 'review-to', 'review-subject', 'review-text', 'instructions']) set(id);
+    for (const id of ['review-from', 'review-to', 'review-cc', 'review-subject', 'review-text', 'instructions', 'compose-cc']) set(id);
+    $('review-cc-label').hidden = $('review-cc-list').hidden = $('compose-cc').hidden = true;
     $('send').hidden = true;
   }
   function collapseThread() {
@@ -80,8 +81,13 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('thread-title', 'Conversation');
     set('thread-items');
   }
+  function closeWarning() {
+    $('changes').hidden = true;
+    if (current) current.pending = null;
+  }
   function clearReader() {
     collapseThread();
+    closeWarning();
     for (const id of ['subject', 'body', 'from', 'recipients', 'cc', 'date']) set(id);
   }
   function reset(message = '') {
@@ -92,6 +98,8 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     $('query').value = '';
     $('shortcuts').checked = false;
     $('account').hidden = true;
+    $('undo-bar').hidden = true;
+    set('undo-note');
     show('welcome', 'sample');
     lock(false);
     print(message);
@@ -224,6 +232,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     if (!messages.length) $('messages').append(element('p', query ? 'No matches. Change your search or clear it to return to the inbox.' : 'No messages here.'));
     const unread = messages.filter((m) => m.labelIds.includes('UNREAD')).length;
     set('count', 'Page ' + pages.length + ' · ' + messages.length + ' shown · ' + unread + ' unread here');
+    $('undo-bar').hidden = !s.undo;
     $('previous').disabled = pages.length < 2;
     $('next').disabled = !next;
     show('browse', 'title');
@@ -241,7 +250,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     const day = new Date(date);
     row.append(element('span', '', 'flag'), element('span', who), element('span', headline, 'headline'),
       element('span', Number.isNaN(day.valueOf()) ? '' : dateFormat.format(day), 'stamp'));
-    if (unread) row.append(element('span', 'Unread', 'sr'));
+    row.append(element('span', unread ? 'Unread' : '', 'sr'));
     row.addEventListener('click', () => action(s, () => open(s, message.id, row), 'Opening message…'));
     return row;
   }
@@ -275,6 +284,8 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('body', message.text || 'There is no readable text to display. Open the original in Gmail to read it.');
     $('thread').hidden = !message.threadId;
     $('forward').disabled = !message.text;
+    s.flags = new Set(message.labelIds);
+    showFlags(s);
     show('reader', 'subject');
     print();
   }
@@ -316,11 +327,91 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     pendingFocus = s.row || pendingFocus;
   }
   bind('back', back);
+  // Managing mail (gmail.modify). The first change shows a warning; modify is asked for only from its button.
+  function showFlags(s) {
+    set('toggle-read', s.flags.has('UNREAD') ? 'Mark read' : 'Mark unread');
+    set('toggle-star', s.flags.has('STARRED') ? 'Unstar' : 'Star');
+    $('archive').disabled = !s.flags.has('INBOX') || s.flags.has('TRASH');
+    $('bin').disabled = s.flags.has('TRASH');
+  }
+  function plan(s, id) {
+    const flag = (label, on, off) => s.flags.has(label)
+      ? { verb: off[0], done: off[1], change: { remove: [label] } }
+      : { verb: on[0], done: on[1], change: { add: [label] } };
+    if (id === 'toggle-read') return flag('UNREAD', ['mark as unread', 'Marked as unread.'], ['mark as read', 'Marked as read.']);
+    if (id === 'toggle-star') return flag('STARRED', ['star', 'Starred.'], ['unstar', 'Star removed.']);
+    if (id === 'archive') return { verb: 'archive', done: 'Archived.', change: { remove: ['INBOX'] }, undo: 'archive' };
+    return { verb: 'move to the Bin', done: 'Moved to the Bin.', undo: 'bin' };
+  }
+  async function apply(s, step) {
+    const message = s.open;
+    if (step.change) await s.box.setLabels(message, step.change);
+    else await s.box.trash(message);
+    check(s);
+    if (step.undo) {
+      s.undo = { message, kind: step.undo };
+      set('undo-note', step.done);
+      await list(s, { ...s.view, pages: [null] });
+      pendingFocus = $('undo');
+      return print(step.done + ' Choose Undo to reverse it.');
+    }
+    for (const l of step.change.add || []) s.flags.add(l);
+    for (const l of step.change.remove || []) s.flags.delete(l);
+    showFlags(s);
+    if (s.row) {
+      const unread = s.flags.has('UNREAD');
+      s.row.className = unread ? 'message unread' : 'message';
+      s.row.children[s.row.children.length - 1].textContent = unread ? 'Unread' : ''; // the row's last span
+    }
+    print(step.done);
+  }
+  async function manage(s, id) {
+    if (!s.open) return;
+    const step = plan(s, id);
+    if (s.demo) await grant(s, 'modify');
+    if (!s.box.has('modify')) {
+      s.pending = { id, message: s.open };
+      set('allow-changes', 'Allow changes and ' + step.verb);
+      $('changes').hidden = false;
+      pendingFocus = $('changes-title');
+      return print();
+    }
+    await apply(s, step);
+  }
+  for (const id of ['toggle-read', 'toggle-star', 'archive', 'bin']) bind(id, (s) => manage(s, id), 'Saving the change…');
+  bind('allow-changes', async (s) => {
+    const pending = s.pending;
+    if (!pending || pending.message !== s.open || $('changes').hidden) return;
+    await grant(s, 'modify');
+    closeWarning();
+    await apply(s, plan(s, pending.id));
+  }, 'Waiting for permission to change mail…');
+  bind('cancel-changes', () => {
+    closeWarning();
+    pendingFocus = $('subject');
+    print('Nothing was changed.');
+  });
+  bind('undo', async (s) => {
+    const undo = s.undo;
+    if (!undo) return;
+    if (s.demo) await grant(s, 'modify');
+    if (undo.kind === 'bin') await s.box.untrash(undo.message);
+    else await s.box.setLabels(undo.message, { add: ['INBOX'] });
+    check(s);
+    s.undo = null;
+    set('undo-note');
+    await list(s, { ...s.view, pages: [null] });
+    print(undo.kind === 'bin' ? 'Restored from the Bin.' : 'Moved back to the Inbox.');
+  }, 'Undoing…');
+
   function compose(s, type) {
     const original = s.open;
-    const replying = type === 'Reply';
-    const fields = replying ? replyFields(original) : { to: '', subject: '' };
+    const replying = type === 'Reply' || type === 'Reply all';
+    const fields = type === 'Reply all' ? replyAllFields(original, s.email) : replying ? replyFields(original) : { to: '', subject: '' };
     s.reply = replying ? original : null;
+    s.all = type === 'Reply all';
+    set('compose-cc', fields.cc?.length ? 'Cc · ' + fields.cc.join(', ') : '');
+    $('compose-cc').hidden = !fields.cc?.length;
     set('compose-title', type);
     $('topic').readOnly = $('to').readOnly = replying;
     $('to').value = fields.to;
@@ -336,30 +427,40 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   }
   bind('compose', (s) => compose(s, 'New message'));
   bind('reply', (s) => compose(s, 'Reply'));
+  bind('reply-all', (s) => compose(s, 'Reply all'));
   bind('forward', (s) => compose(s, 'Forward'));
   bind('discard', (s) => {
     clearComposer();
     s.reply = null;
+    s.all = false;
     if (s.open) show('reader', 'subject');
     else show('browse', 'compose');
   });
 
+  // A held modify also lets G17 send (the warning before it says so).
+  const maySend = (s) => s.box.has('send') || s.box.has('modify');
   function review(s) {
-    const allowed = s.box.has('send');
+    const allowed = maySend(s);
     $('allow').hidden = s.demo || allowed;
     $('send').hidden = !s.demo && !allowed;
     set('send', s.demo ? 'Simulate send' : 'Confirm and send');
-    set('instructions', s.demo ? 'The message will appear in the sample Sent folder. Nobody will receive it.'
-      : allowed ? 'Confirm to send this message through your Gmail account.'
+    const count = s.preview.cc.length ? ' It goes to ' + (s.preview.cc.length + 1) + ' people: everyone listed in To and Cc.' : '';
+    set('instructions', s.demo ? 'The message will appear in the sample Sent folder. Nobody will receive it.' + count
+      : allowed ? 'Confirm to send this message through your Gmail account.' + count
         : 'Allow this page to send mail on your behalf. You will still need to confirm this message.');
     show('preview', 'review-title');
     print();
   }
   bind('review', (s) => {
-    const fields = s.reply ? replyFields(s.reply) : { to: $('to').value, subject: $('topic').value };
-    s.preview = Object.freeze(validateDraft({ ...fields, text: $('text').value }));
+    const fields = s.all ? replyAllFields(s.reply, s.email) : s.reply ? replyFields(s.reply) : { to: $('to').value, subject: $('topic').value };
+    const cc = Object.freeze([...fields.cc || []]);
+    s.preview = Object.freeze({ ...validateDraft({ ...fields, text: $('text').value }), cc });
     set('review-from', s.email);
     set('review-to', s.preview.to);
+    // Every address that will receive a reply all, one per line, as sent.
+    set('review-cc');
+    for (const address of cc) $('review-cc').append(element('li', address));
+    $('review-cc-label').hidden = $('review-cc-list').hidden = !cc.length;
     set('review-subject', s.preview.subject);
     set('review-text', s.preview.text);
     review(s);
@@ -376,12 +477,13 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     if (!s.preview || $('preview').hidden || $('send').hidden) return;
     if (s.demo) await grant(s, 'send');
     check(s);
-    if (!s.box.has('send')) throw new Error('Please review the message and allow sending.');
+    if (!maySend(s)) throw new Error('Please review the message and allow sending.');
     const draft = s.preview;
     s.preview = null;
     $('send').hidden = true;
     try {
-      if (s.reply) await s.box.reply(s.reply, draft.text);
+      if (s.all) await s.box.replyAll(s.reply, draft.text, draft.cc);
+      else if (s.reply) await s.box.reply(s.reply, draft.text);
       else await s.box.send(draft);
     } catch (error) {
       if (current !== s) return;
@@ -391,6 +493,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     check(s);
     clearComposer();
     s.reply = null;
+    s.all = false;
     back(s);
     print(s.demo ? 'Simulated send complete. Choose Sent to view the copy.' : 'Message sent. Choose Sent to view the copy.');
   }, 'Sending…');
@@ -417,6 +520,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
       }
     } else if (!$('reader').hidden && !event.repeat) {
       if (key === 'r') return $('reply').click();
+      if (key === 'a') return $('reply-all').click();
       if (key === 'f' && !$('forward').disabled) $('forward').click();
       if (key === 'u') return $('back').click();
     }

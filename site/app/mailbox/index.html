@@ -12,7 +12,7 @@
 <meta property="og:locale" content="en_GB">
 <meta property="og:url" content="https://gmail.google.tool.sovereignweb.site/app/mailbox/">
 <meta property="og:title" content="Mailbox · Sovereign Mail">
-<meta property="og:description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search and send plain text mail. Not affiliated with or endorsed by Google.">
+<meta property="og:description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search, send and manage plain text mail. Not affiliated with or endorsed by Google.">
 <meta property="og:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
@@ -20,10 +20,10 @@
 <meta property="og:image:alt" content="Sovereign Mail, for Gmail™">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Mailbox · Sovereign Mail">
-<meta name="twitter:description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search and send plain text mail. Not affiliated with or endorsed by Google.">
+<meta name="twitter:description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search, send and manage plain text mail. Not affiliated with or endorsed by Google.">
 <meta name="twitter:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
 <link rel="canonical" href="https://gmail.google.tool.sovereignweb.site/app/mailbox/">
-<meta name="description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search and send plain text mail. Not affiliated with or endorsed by Google.">
+<meta name="description" content="Try a sample inbox or use your riskmandate.ai Google account to read, search, send and manage plain text mail. Not affiliated with or endorsed by Google.">
 <link rel="stylesheet" href="./mailbox.css">
 </head>
 <body>
@@ -76,7 +76,7 @@
           <summary>Keyboard shortcuts</summary>
           <label><input id="shortcuts" type="checkbox"> Enable shortcuts</label>
           <p>In the list, use J and K to move, Enter to open, / to search and C to compose.</p>
-          <p>In a message, use R to reply, F to forward and U to go back. Escape always goes back from a message.</p>
+          <p>In a message, use R to reply, A to reply all, F to forward and U to go back. Escape always goes back from a message.</p>
         </details>
       </aside>
       <section class="panel inbox">
@@ -91,6 +91,10 @@
           <button id="clear" type="button" hidden>Clear</button>
         </div>
         <p id="access" class="small"></p>
+        <div id="undo-bar" class="tools notice" hidden>
+          <span id="undo-note"></span>
+          <button id="undo" type="button">Undo</button>
+        </div>
         <div id="messages"></div>
         <div class="tools pager">
           <span id="count" class="muted"></span>
@@ -103,8 +107,23 @@
       <div class="tools">
         <button id="back" type="button">Back to list</button>
         <button id="reply" type="button" class="primary">Reply</button>
+        <button id="reply-all" type="button">Reply all</button>
         <button id="forward" type="button">Forward</button>
       </div>
+      <div class="tools manage" role="group" aria-label="Change this message">
+        <button id="toggle-read" type="button">Mark unread</button>
+        <button id="toggle-star" type="button">Star</button>
+        <button id="archive" type="button">Archive</button>
+        <button id="bin" type="button">Move to Bin</button>
+      </div>
+      <section id="changes" class="notice" aria-labelledby="changes-title" hidden>
+        <h3 id="changes-title" tabindex="-1">Allow changes to your mailbox?</h3>
+        <p>Allowing changes lets this page read your whole mailbox, send mail as you, and change labels, read state, archive, Bin and drafts. Nothing changes until you press a button.</p>
+        <div class="tools">
+          <button id="allow-changes" type="button" class="primary">Allow changes</button>
+          <button id="cancel-changes" type="button">Cancel</button>
+        </div>
+      </section>
       <h2 id="subject" tabindex="-1" dir="auto"></h2>
       <dl>
         <dt>From</dt><dd id="from" dir="auto"></dd>
@@ -124,6 +143,7 @@
     <section id="editor" class="panel narrow" hidden>
       <h2 id="compose-title">New message</h2>
       <label class="field"><span>To · one email address</span><input id="to" type="email" autocomplete="off" spellcheck="false" dir="ltr"></label>
+      <p id="compose-cc" class="small" dir="ltr" hidden></p>
       <label class="field"><span>Subject</span><input id="topic" type="text" maxlength="240" autocomplete="off" spellcheck="false" dir="auto"></label>
       <label class="field"><span>Message · plain text</span><textarea id="text" autocomplete="off" spellcheck="false" dir="auto"></textarea></label>
       <div class="tools">
@@ -136,6 +156,7 @@
       <dl>
         <dt>From</dt><dd id="review-from"></dd>
         <dt>To</dt><dd id="review-to" dir="ltr"></dd>
+        <dt id="review-cc-label" hidden>Cc</dt><dd id="review-cc-list" hidden><ul id="review-cc" class="addresses" dir="ltr"></ul></dd>
         <dt>Subject</dt><dd id="review-subject" dir="auto"></dd>
       </dl>
       <div id="review-text" class="letter" dir="auto"></div>

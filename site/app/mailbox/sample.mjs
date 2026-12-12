@@ -1,5 +1,5 @@
 // Fictional community garden mail. This adapter never loads Google or contacts a recipient.
-import { replyFields, validateDraft } from './mail.mjs';
+import { labelChange, replyAllFields, replyFields, validateDraft } from './mail.mjs';
 
 const me = 'demo.user@mailbox.example.org';
 const labels = [
@@ -38,6 +38,8 @@ function examples() {
     const threadId = index === 0 ? `sample-${rows.length}` : id;
     const headers = { from, to, subject, date, 'message-id': `<${id}@garden.example.org>` };
     if (threadId !== id) headers['in-reply-to'] = `<${threadId}@garden.example.org>`;
+    // Copy two neighbours on the first message so Reply all has a Cc to show.
+    if (index === 0) headers.cc = 'Lou <lou@garden.example.org>, "Idris, Garden" <idris@garden.example.org>';
     return { id, threadId, labelIds, headers, text };
   });
 }
@@ -75,11 +77,24 @@ export function createSample() {
     return result;
   }
 
-  function save(draft, original) {
+  function mine(message) {
+    const original = originals.get(message);
+    if (!original) throw new Error('Choose a message from this sample mailbox.');
+    return original;
+  }
+  function bin(message, into) {
+    need('modify');
+    const original = mine(message);
+    original.labelIds = original.labelIds.filter((l) => l !== 'TRASH').concat(into ? ['TRASH'] : []);
+    return { id: original.id, labelIds: [...original.labelIds] };
+  }
+
+  function save(draft, original, cc = []) {
     const { to, subject, text } = validateDraft(draft);
     const id = `sample-${messages.length + 1}`;
     const threadId = original?.threadId ?? id;
     const headers = { from: me, to, subject, date: new Date().toUTCString(), 'message-id': `<${id}@mailbox.example.org>` };
+    if (cc.length) headers.cc = cc.join(', ');
     if (original) headers['in-reply-to'] = original.headers['message-id'];
     const labelIds = to.toLowerCase() === me ? ['SENT', 'INBOX'] : ['SENT'];
     messages.unshift({ id, threadId, headers, text, labelIds });
@@ -97,7 +112,7 @@ export function createSample() {
     },
     async grant(name) {
       if (!email()) throw new Error('Open the sample mailbox first.');
-      if (!['metadata', 'readonly', 'send'].includes(name)) throw new Error('Unknown sample permission.');
+      if (!['metadata', 'readonly', 'send', 'modify'].includes(name)) throw new Error('Unknown sample permission.');
       grants.add(name);
       return { email: me };
     },
@@ -114,7 +129,9 @@ export function createSample() {
       need(q?.trim() ? 'readonly' : 'metadata');
       if (!Number.isInteger(max) || max < 1 || max > 500) throw new Error('Page size must be between 1 and 500.');
       const terms = q?.toLowerCase().match(/(?:\w+:)?"[^"]*"|\S+/g) ?? [];
-      const rows = messages.filter((m) => labelIds.every((id) => m.labelIds.includes(id)) && matches(m, terms));
+      // As in Gmail, the Bin shows only when asked for by name.
+      const rows = messages.filter((m) => labelIds.every((id) => m.labelIds.includes(id)) &&
+        (labelIds.includes('TRASH') || !m.labelIds.includes('TRASH')) && matches(m, terms));
       const start = page ? rows.findIndex((m) => m.id === page) : 0;
       if (start < 0) throw new Error('This sample page is unavailable. Start again on the first page.');
       return { messages: rows.slice(start, start + max).map((m) => view(m)), next: rows[start + max]?.id ?? null };
@@ -137,9 +154,25 @@ export function createSample() {
     },
     async reply(message, text) {
       need('send');
-      const original = originals.get(message);
-      if (!original) throw new Error('Choose a message from this sample mailbox.');
+      const original = mine(message);
       return save({ ...replyFields(original), text }, original);
     },
+    async replyAll(message, text, reviewed) {
+      need('send');
+      const original = mine(message);
+      const { to, cc, subject } = replyAllFields(original, me);
+      if (!Array.isArray(reviewed) || reviewed.join() !== cc.join()) throw new Error('The recipients changed. Review the reply again.');
+      return save({ to, subject, text }, original, cc);
+    },
+    // Managing mail, simulated: labels change on this page only.
+    async setLabels(message, { add = [], remove = [] } = {}) {
+      need('modify');
+      const original = mine(message);
+      const change = labelChange(add, remove);
+      original.labelIds = [...original.labelIds.filter((l) => !change.remove.includes(l)), ...change.add.filter((l) => !original.labelIds.includes(l))];
+      return { id: original.id, labelIds: [...original.labelIds] };
+    },
+    async trash(message) { return bin(message, true); },
+    async untrash(message) { return bin(message, false); },
   };
 }

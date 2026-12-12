@@ -352,3 +352,144 @@ test('late conversation response cannot repopulate the page after sign-out', asy
   assert.equal($('thread-items').textContent, '');
   assert.equal($('body').textContent, '');
 });
+
+test('sample changes: read state, star, archive and Bin with undo, and reply all with every address reviewed', async () => {
+  const { $, click, folder, visible } = render({}, { live() { assert.fail('unexpected Google client'); } });
+  await click('sample');
+  const first = $('messages').children[0];
+  assert.equal(first.className, 'message unread');
+  await first.click();
+  assert.equal($('toggle-read').textContent, 'Mark read');
+  assert.equal($('toggle-star').textContent, 'Unstar');
+  await click('toggle-read');
+  assert.ok($('changes').hidden);
+  assert.equal($('toggle-read').textContent, 'Mark unread');
+  assert.equal(first.className, 'message');
+  assert.equal($('status').textContent, 'Marked as read.');
+  await click('toggle-star');
+  assert.equal($('toggle-star').textContent, 'Star');
+  await click('archive');
+  visible('browse');
+  visible('undo-bar');
+  assert.match($('status').textContent, /Archived. Choose Undo/);
+  assert.doesNotMatch($('messages').children[0].textContent, /Saturday seed swap/);
+  await click('undo');
+  assert.ok($('undo-bar').hidden);
+  assert.match($('messages').children[0].textContent, /Saturday seed swap/);
+  await $('messages').children[0].click();
+  await click('bin');
+  assert.doesNotMatch($('messages').children[0].textContent, /Saturday seed swap/);
+  await folder('All mail');
+  assert.doesNotMatch($('messages').textContent, /Saturday seed swap.*Saturday seed swap/);
+  await click('undo');
+  assert.equal($('status').textContent, 'Restored from the Bin.');
+  await folder('Inbox');
+  await $('messages').children[0].click();
+  await click('reply-all');
+  visible('editor');
+  assert.equal($('to').value, 'maya@garden.example.org');
+  assert.equal($('compose-cc').textContent, 'Cc · lou@garden.example.org, idris@garden.example.org');
+  $('text').value = 'See you all on Saturday.';
+  await click('review');
+  visible('review-cc-list');
+  assert.deepEqual($('review-cc').children.map((li) => li.textContent), ['lou@garden.example.org', 'idris@garden.example.org']);
+  assert.match($('instructions').textContent, /goes to 3 people/);
+  await click('send');
+  await folder('Sent');
+  await $('messages').children[0].click();
+  assert.equal($('cc').textContent, 'lou@garden.example.org, idris@garden.example.org');
+  await click('signout');
+  assert.ok($('undo-bar').hidden);
+  assert.equal($('review-cc').textContent, '');
+});
+
+test('live changes: modify is asked for only from the button after the warning, never on its own', async () => {
+  const requests = [];
+  const posts = [];
+  const headers = [{ name: 'From', value: 'sender@example.org' }, { name: 'Subject', value: 'Plan' },
+    { name: 'Message-ID', value: '<id1@example.org>' }, { name: 'To', value: 'test@riskmandate.ai, Bo <bo@example.org>' },
+    { name: 'Cc', value: 'cy@example.org' }];
+  let labelIds = ['INBOX', 'UNREAD'];
+  const message = () => ({ id: 'id1', threadId: 'thread', labelIds, payload: { headers, mimeType: 'text/plain', body: { data: btoa('Hello') } } });
+  const env = {
+    gis: {
+      initTokenClient(opts) {
+        requests.push(opts);
+        return { requestAccessToken: () => opts.callback({ scope: opts.scope, access_token: 'demo', expires_in: 3600 }) };
+      },
+      revoke(_, done) { done(); },
+    },
+    async fetch(url, init = {}) {
+      if (url.includes('userinfo')) return Response.json({ email: 'test@riskmandate.ai', email_verified: true, hd: 'riskmandate.ai' });
+      if (init.method === 'POST') {
+        posts.push({ path: new URL(url).pathname.split('/').slice(-2).join('/'), body: JSON.parse(init.body) });
+        return Response.json({ id: 'id1', threadId: 'thread' });
+      }
+      if (url.endsWith('/labels')) return Response.json({ labels: [] });
+      if (url.includes('/messages?')) return Response.json({ messages: [{ id: 'id1', threadId: 'thread' }] });
+      return Response.json(message());
+    },
+  };
+  const { $, click, visible } = render({ clientId }, { prepare() {}, live: (opts) => createMailbox({ ...opts, env }) });
+  await click('prepare');
+  await click('signin');
+  await click('list');
+  await $('messages').children[0].click();
+  assert.equal(requests.length, 3);
+  await click('toggle-star');
+  visible('changes');
+  assert.ok($('changes-title').focused);
+  assert.match(page, /<section id="changes"[^]*?<p>Allowing changes lets this page read your whole mailbox, send mail as you, and change labels, read state, archive, Bin and drafts\. Nothing changes until you press a button\.<\/p>[^]*?<\/section>/);
+  assert.equal($('allow-changes').textContent, 'Allow changes and star');
+  assert.equal(requests.length, 3);
+  await click('cancel-changes');
+  assert.ok($('changes').hidden);
+  assert.equal($('status').textContent, 'Nothing was changed.');
+  await click('archive');
+  assert.equal($('allow-changes').textContent, 'Allow changes and archive');
+  assert.equal(requests.length, 3);
+  assert.equal(posts.length, 0);
+  await click('cancel-changes');
+  await click('toggle-star');
+  await click('allow-changes');
+  assert.equal(requests.length, 4);
+  assert.match(requests[3].scope, /gmail.modify/);
+  assert.ok($('changes').hidden);
+  assert.deepEqual(posts, [{ path: 'id1/modify', body: { addLabelIds: ['STARRED'], removeLabelIds: [] } }]);
+  assert.equal($('toggle-star').textContent, 'Unstar');
+  await click('toggle-read');
+  assert.ok($('changes').hidden);
+  assert.deepEqual(posts[1].body, { addLabelIds: [], removeLabelIds: ['UNREAD'] });
+  await click('bin');
+  visible('undo-bar');
+  assert.equal(posts[2].path, 'id1/trash');
+  await click('undo');
+  assert.equal(posts[3].path, 'id1/untrash');
+  await $('messages').children[0].click();
+  await click('archive');
+  assert.deepEqual(posts[4].body, { addLabelIds: [], removeLabelIds: ['INBOX'] });
+  await click('undo');
+  assert.deepEqual(posts[5].body, { addLabelIds: ['INBOX'], removeLabelIds: [] });
+  assert.equal(requests.length, 4);
+
+  await $('messages').children[0].click();
+  await click('reply-all');
+  $('text').value = 'To everyone';
+  await click('review');
+  assert.equal($('review-to').textContent, 'sender@example.org');
+  assert.deepEqual($('review-cc').children.map((li) => li.textContent), ['bo@example.org', 'cy@example.org']);
+  assert.ok($('allow').hidden);
+  await click('send');
+  const mime = Buffer.from(posts[6].body.raw, 'base64url').toString();
+  assert.match(mime, /^To: sender@example.org\r\nCc: bo@example.org, cy@example.org\r\n/);
+  assert.equal(requests.length, 4);
+
+  headers.push({ name: 'Cc', value: Array.from({ length: 50 }, (_, i) => `p${i}@example.org`).join(', ') });
+  headers.splice(4, 1);
+  await $('messages').children[0].click();
+  await click('reply-all');
+  visible('reader');
+  assert.match($('status').textContent, /limited to 50 recipients/);
+  assert.equal(posts.length, 7);
+  await click('signout');
+});

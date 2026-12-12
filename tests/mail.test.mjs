@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMailbox, replyFields, validateDraft } from '../site/app/mailbox/mail.mjs';
+import { createMailbox, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
+import { createGmail } from '../site/app/vendor/g17/v0.5.0/index.mjs';
 import { SCOPES, SIGN_IN_SCOPES } from '../site/app/gmail-session.mjs';
 
 const encode = (data) => Buffer.from(data).toString('base64url');
@@ -248,4 +249,104 @@ test('an old consent response cannot replace a newer mailbox', async () => {
   assert.equal(mailbox.email(), 'two@riskmandate.ai');
   assert.equal(mailbox.has('send'), false);
   assert.equal(mailbox.has('metadata'), true);
+});
+
+
+test('changes need modify from an explicit grant, a message from this sign-in and an allowed label', async () => {
+  const { mailbox, calls, asks } = fake();
+  await mailbox.signIn();
+  await mailbox.grant('readonly');
+  const opened = await mailbox.get('a');
+  await assert.rejects(mailbox.setLabels(opened, { remove: ['UNREAD'] }), /Allow mailbox changes/);
+  await assert.rejects(mailbox.trash(opened), /Allow mailbox changes/);
+  assert.equal(asks.length, 2);
+  const before = calls.length;
+  await mailbox.grant('modify');
+  assert.equal(asks[2].scope, [...SIGN_IN_SCOPES, SCOPES.readonly, SCOPES.modify].join(' '));
+  for (const change of [{ add: ['TRASH'] }, { add: ['SENT'] }, { remove: ['CATEGORY_SOCIAL'] }, { add: ['Label_1/../x'] },
+    { add: ['STARRED'], remove: ['STARRED'] }, {}, { add: 'STARRED' }, { add: Array(11).fill('Label_1') }]) {
+    await assert.rejects(mailbox.setLabels(opened, change), /Not a label change/);
+  }
+  for (const other of [{ ...opened }, { id: 'a', threadId: 't123', labelIds: [], headers: {} }]) {
+    await assert.rejects(mailbox.setLabels(other, { add: ['STARRED'] }), /Reopen/);
+    await assert.rejects(mailbox.trash(other), /Reopen/);
+  }
+  assert.equal(calls.length, before);
+  await mailbox.setLabels(opened, { add: ['STARRED', 'Label_7'], remove: ['UNREAD'] });
+  await mailbox.trash(opened);
+  await mailbox.untrash(opened);
+  const posts = calls.slice(before);
+  assert.deepEqual(posts.map(({ url, options }) => [options.method, url.pathname.split('/').slice(-2).join('/')]),
+    [['POST', 'a/modify'], ['POST', 'a/trash'], ['POST', 'a/untrash']]);
+  assert.deepEqual(JSON.parse(posts[0].options.body), { addLabelIds: ['STARRED', 'Label_7'], removeLabelIds: ['UNREAD'] });
+  await mailbox.signOut();
+  await mailbox.signIn();
+  await mailbox.grant('modify');
+  await assert.rejects(mailbox.setLabels(opened, { add: ['STARRED'] }), /Reopen/);
+  await assert.rejects(mailbox.untrash(opened), /Reopen/);
+  assert.equal(calls.length, before + 3);
+});
+
+const headersOf = (extra) => ({ threadId: 't', headers: { from: 'Sample <sender@example.test>', subject: 'Plan', 'message-id': '<m@example.test>', ...extra } });
+test('reply all lists every address once, without the signed-in one, and refuses more than 50', () => {
+  const fields = replyAllFields(headersOf({
+    'reply-to': '"Mailbox, Support" <support@example.test>',
+    to: 'One@RiskMandate.ai, "Bo, B." <bo@example.test>, support@example.test, <cy@example.test>',
+    cc: 'BO@example.test, Dee <dee@example.test>, sender@example.test',
+  }), 'one@riskmandate.ai');
+  assert.deepEqual(fields, { to: 'support@example.test', subject: 'Re: Plan', cc: ['bo@example.test', 'cy@example.test', 'dee@example.test', 'sender@example.test'] });
+  const many = (n) => Array.from({ length: n }, (_, i) => `p${i}@example.test`).join(', ');
+  assert.equal(replyAllFields(headersOf({ to: many(MAX_RECIPIENTS - 1) })).cc.length, 49);
+  assert.throws(() => replyAllFields(headersOf({ to: many(30), cc: many(50) })), /limited to 50/);
+  assert.equal(replyAllFields(headersOf({ to: many(30), cc: many(49) + ', sender@example.test' })).cc.length, 49);
+  for (const bad of ['a@example.test\r\nBcc: x@example.test', '<a@example.test', 'A <a@example.test> trailing', 'not an address', 'a@b']) {
+    assert.throws(() => replyAllFields(headersOf({ to: bad })), /cannot check/);
+  }
+  assert.throws(() => replyAllFields(headersOf({ cc: 'x'.repeat(16001) })), /too many/);
+});
+
+test('what reply all shows is what G17 replyAll would send to, and what it does send', async () => {
+  const examples = [
+    { to: 'one@riskmandate.ai, "Bo, B." <bo@example.test>', cc: 'Dee <dee@example.test>, bo@EXAMPLE.test' },
+    { 'reply-to': 'support@example.test', to: 'support@example.test, sender@example.test, <cy@example.test>' },
+    { to: 'Ann Example <ann@example.test>', cc: '' },
+  ];
+  for (const extra of examples) {
+    const sent = [];
+    const g17 = createGmail({ has: () => true, email: () => 'one@riskmandate.ai',
+      fetch: async (url, init) => { sent.push(JSON.parse(init.body)); return json({ id: 'x', threadId: 't' }); } });
+    await g17.replyAll(headersOf(extra), 'Hi');
+    const mime = Buffer.from(sent[0].raw, 'base64url').toString();
+    const list = (name) => (new RegExp(`^${name}: (.*)$`, 'm').exec(mime)?.[1] || '').match(/[^\s<>",]+@[^\s<>",]+/g) || [];
+    const ours = replyAllFields(headersOf(extra), 'one@riskmandate.ai');
+    assert.deepEqual(list('To'), [ours.to]);
+    assert.deepEqual(list('Cc').map((a) => a.toLowerCase()), ours.cc.map((a) => a.toLowerCase()));
+  }
+
+  const { mailbox, calls, state } = fake();
+  await mailbox.signIn();
+  await mailbox.grant('readonly');
+  const api = state.api;
+  state.api = (url) => url.pathname.endsWith('/a') ? json({ ...message('a'), payload: { headers: [...demoHeaders,
+    { name: 'To', value: 'one@riskmandate.ai, "Bo, B." <bo@example.test>' }, { name: 'Cc', value: 'Dee <dee@example.test>' }] } }) : api(url);
+  const original = await mailbox.get('a');
+  const shown = replyAllFields(original, mailbox.email());
+  assert.deepEqual(shown.cc, ['bo@example.test', 'dee@example.test']);
+  await assert.rejects(mailbox.replyAll(original, 'All', shown.cc), /permission: send/);
+  await mailbox.grant('send');
+  await assert.rejects(mailbox.replyAll(original, 'All', ['bo@example.test']), /Review the reply again/);
+  await assert.rejects(mailbox.replyAll(original, 'All'), /Review the reply again/);
+  await mailbox.replyAll(original, 'All', shown.cc);
+  const post = calls.at(-1);
+  assert.ok(post.url.pathname.endsWith('/messages/send'));
+  const body = JSON.parse(post.options.body);
+  assert.equal(body.threadId, 't123');
+  const mime = Buffer.from(body.raw, 'base64url').toString();
+  assert.ok(mime.startsWith('To: support@example.test\r\nCc: bo@example.test, dee@example.test\r\nSubject: Re: Meeting\r\n'));
+  assert.ok(mime.includes('In-Reply-To: <one@example.test>'));
+  assert.doesNotMatch(mime, /one@riskmandate|Bcc/i);
+  await mailbox.signOut();
+  await mailbox.signIn();
+  await mailbox.grant('send');
+  await assert.rejects(mailbox.replyAll(original, 'All', shown.cc), /Reopen/);
 });

@@ -12,7 +12,7 @@ test('identity, headers, reading and sending use separate grants', async () => {
   await assert.rejects(sample.grant('send'), /first/);
   const { email } = await sample.signIn();
   assert.equal(email, sample.email());
-  await assert.rejects(sample.grant('modify'), /Unknown/);
+  await assert.rejects(sample.grant('compose'), /Unknown/);
   await assert.rejects(sample.labels(), /metadata/);
   await assert.rejects(sample.list(), /metadata/);
   await sample.grant('metadata');
@@ -108,4 +108,48 @@ test('conversation requires read access and adds only replies from the same thre
   assert.equal(later.at(-1).text, 'Second response');
   await sample.signOut();
   await assert.rejects(sample.thread(header.threadId), /first/);
+});
+
+test('simulated changes need modify, stay on this page and can be undone', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('Sample tried to use the network'));
+  const sample = createSample();
+  await sample.signIn();
+  await sample.grant('readonly');
+  const { messages: [header] } = await sample.list(inbox);
+  const opened = await sample.get(header.id);
+  await assert.rejects(sample.setLabels(opened, { remove: ['UNREAD'] }), /modify/);
+  await assert.rejects(sample.trash(opened), /modify/);
+  await sample.grant('modify');
+  await assert.rejects(sample.setLabels(opened, { add: ['TRASH'] }), /Not a label change/);
+  await assert.rejects(sample.setLabels({ ...opened }, { add: ['STARRED'] }), /this sample/);
+  await sample.setLabels(opened, { remove: ['UNREAD', 'STARRED'] });
+  assert.deepEqual((await sample.get(header.id)).labelIds, ['INBOX', 'Label_2']);
+  await sample.setLabels(opened, { remove: ['INBOX'] });
+  assert.ok(!(await sample.list(inbox)).messages.some((m) => m.id === header.id));
+  await sample.setLabels(opened, { add: ['INBOX'] });
+  assert.equal((await sample.list(inbox)).messages[0].id, header.id);
+  await sample.trash(opened);
+  assert.ok(!(await sample.list({ labelIds: [] })).messages.some((m) => m.id === header.id));
+  assert.equal((await sample.list({ labelIds: ['TRASH'] })).messages[0].id, header.id);
+  await sample.untrash(opened);
+  assert.equal((await sample.list(inbox)).messages[0].id, header.id);
+  await sample.signOut();
+  await sample.signIn();
+  await sample.grant('modify');
+  await assert.rejects(sample.trash(opened), /this sample/);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('simulated reply all copies everyone else on the message, as reviewed', async () => {
+  const sample = createSample();
+  await sample.signIn();
+  await sample.grant('readonly');
+  await sample.grant('send');
+  const { messages: [header] } = await sample.list(inbox);
+  await assert.rejects(sample.replyAll(header, 'All', ['lou@garden.example.org']), /Review the reply again/);
+  const sent = await sample.replyAll(header, 'See you all there', ['lou@garden.example.org', 'idris@garden.example.org']);
+  const copy = await sample.get(sent.id);
+  assert.equal(copy.headers.to, 'maya@garden.example.org');
+  assert.equal(copy.headers.cc, 'lou@garden.example.org, idris@garden.example.org');
+  assert.equal(copy.threadId, header.threadId);
 });
