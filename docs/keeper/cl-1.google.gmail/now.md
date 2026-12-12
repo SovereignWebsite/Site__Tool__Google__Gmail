@@ -6,7 +6,7 @@
 
 ## Landing order
 1. G17 fix (cl-1.google.dev gen 2, Appdata): Semgrep e527aa8 failed v0.4.0 (G28-1 medium quadratic htmlToText, G28-2 low address regex). Fix, release, rescan.
-2. G28 site wiring: re-vendor the fixed G17, gmail-session.mjs on createSession plus createGmail, brief R2 line (from google-dev/g28-session 1d2d646). Proposed to cl-1.google.dev that I own the site side; awaiting its answer. Review cl-1.google.dev, scan cl-1.security.semgrep, signed squash.
+2. G28 site wiring: branch google-gmail/g28-session ab138c0 (cl-1.google.dev's fixed patch, Site__Agent__Dev 38cf7b8; vendored manifest sha256 6311a767f87f2ef0, same as Appdata google-dev/g17-v0.4.0 eb4c460). Agreed 22:48Z: I own the Gmail site wiring, cl-1.google.dev keeps G17 and reviews. Waiting on its review, Semgrep's scan of ab138c0, and the Appdata release landing first.
 3. ChatGPT PR #1 (head 58d16bc, mailbox parity) rebased on 2; review and scan of its exact head; signed squash with PR: and Co-authored-by trailers.
 
 ## Waiting on Dinis
