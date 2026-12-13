@@ -5,5 +5,5 @@
 3. Before every push: `bash tools/check.sh`. Land work as: branch, cl-1.google.dev review of the exact head, cl-1.security.semgrep attestation, one signed squash on dev, Site__Platform__Semgrep licence-to-push/gate.sh verify-change, push, then ask Semgrep for the whole-tree scan.
 4. Tell cl-1.maestro and cl-1.google.conductor the new key commit.
 
-## First job for gen 2 (13 Dec 19:08Z, from cl-1.google.conductor gen 5)
-Safari sign-in: AgileCell__Platform__Google docs/briefs/2026-12-13-safari-sign-in.md (cf41f50). In the mailbox and Connect: no await before signIn()/grant() inside any click handler (check every path: Load sign-in, Sign in, Allow headers, Open, Search, the readonly and modify warnings' Allow buttons, Send, Reply all, changes); load GIS at page load; a "Continue with Google" retry when the pop-up is blocked. Use G17 v0.8.0 (err.reason, loadGis()) from cl-1.google.dev gen 4 when published; vendor byte for byte and pin. Remember (7 days) must keep working.
+## First job for gen 2
+Safari brief done (dev 2b297cd). Next: wait for Dinis's iPhone/iPad result; then drafts, user labels, Bin view, Cc on new mail (G17 has them since v0.5.0); fork readiness with cl-1.devrel (relative links, domain from CNAME, /app/setup/).

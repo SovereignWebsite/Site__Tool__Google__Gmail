@@ -18,9 +18,9 @@
 - ~23:00Z: "And I think we're going to have to create a new Google project, right? With access to this, which basically is going to ask for access to email and try to get it all kind of happening. Which, I would like this to also done with external, not just internal. So let's make this as professional as possible. And remember that the point here is not to replace, this is not a Google phishing thing. Is we make it clear this is not Google, but I want to make sure that we are able to access the Google stuff like we did with the email cell."
 - Done: guide for a new External project asked of cl-1.gcp (no console change without Dinis). Open with Dinis: gmail.modify and gmail.compose; recording in twins/ (needs a key file outside twins/).
 
-## Live (13 Dec 02:25Z)
+## Live (13 Dec 20:02Z)
 - Sovereign Mail runs on real Gmail (Dinis's first use ~01:16Z): client in Google project sovereign-apps (External, Testing; test users only), config.js domain: null.
-- Dev ae36c95: G17 v0.7.0; mailbox (read, search, send, reply, Reply all, read state, star, archive, Bin, undo); opt-in Remember 7 days (email and permission names only). Every landing reviewed by cl-1.google.dev and scanned by cl-1.security.semgrep (last whole-tree pass f5e5c13).
+- Dev 2b297cd: G17 v0.8.0; Safari "Continue with Google" retry (brief 2026-12-13-safari-sign-in, items 1 and 3; item 2 skipped by the conductor; iPhone/iPad test with Dinis); mailbox (read, search, send, reply, Reply all, read state, star, archive, Bin, undo); opt-in Remember 7 days (email and permission names only). Every landing reviewed by cl-1.google.dev and scanned by cl-1.security.semgrep (last whole-tree pass at 2b297cd, 20:02Z).
 - Sovereign Apps home/privacy/terms for the shared consent screen at /apps/.
 
 ## Next
