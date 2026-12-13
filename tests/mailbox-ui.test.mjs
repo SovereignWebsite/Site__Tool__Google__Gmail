@@ -623,3 +623,41 @@ test('sample mode ignores remember and never makes a Google client', async () =>
   await click('signout');
   visible('welcome');
 });
+
+test('Safari: a blocked Google window offers Continue with Google, which presses the same button again', async () => {
+  let tries = 0;
+  const live = () => ({
+    isSignedIn: () => tries > 1, email: () => (tries > 1 ? 'test@riskmandate.ai' : ''), has: () => false,
+    remembered: () => null, forget() {}, signOut: async () => {},
+    signIn() {
+      tries += 1;
+      if (tries === 1) return Promise.reject(Object.assign(new Error('popup blocked'), { reason: 'popup_blocked' }));
+      return Promise.resolve({ scopes: [] });
+    },
+  });
+  const { $, doc } = render({ clientId }, { live, prepare: async () => {} });
+  await $('prepare').click();
+  const pressSignIn = () => { doc.listeners.click({ target: { closest: () => $('signin') } }); return $('signin').click(); };
+  await pressSignIn();
+  assert.equal(tries, 1);
+  assert.equal($('retry-row').hidden, false);
+  assert.match($('status').textContent, /Continue with Google/);
+  doc.listeners.click({ target: { closest: () => $('retry-google') } });
+  await $('retry-google').click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(tries, 2);
+  assert.equal($('retry-row').hidden, true);
+});
+
+test('a refusal that is not a blocked window shows the message and no Continue button', async () => {
+  const live = () => ({
+    isSignedIn: () => false, email: () => '', has: () => false, remembered: () => null, forget() {}, signOut: async () => {},
+    signIn: () => Promise.reject(Object.assign(new Error('Sign-in was cancelled, or Google refused it.'), { reason: 'cancelled' })),
+  });
+  const { $, doc } = render({ clientId }, { live, prepare: async () => {} });
+  await $('prepare').click();
+  doc.listeners.click({ target: { closest: () => $('signin') } });
+  await $('signin').click();
+  assert.equal($('retry-row').hidden, true);
+  assert.match($('status').textContent, /cancelled/);
+});

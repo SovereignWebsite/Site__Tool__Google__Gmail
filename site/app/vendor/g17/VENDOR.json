@@ -1,8 +1,8 @@
 {
  "library": "G17, the Google cell's shared browser library",
- "version": "v0.7.0",
- "source": "https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/dev/site/api/v0/v0.7/v0.7.0",
- "served": "https://appdata.google.tool.sovereignweb.site/api/v0/v0.7/v0.7.0/",
+ "version": "v0.8.0",
+ "source": "https://github.com/SovereignWebsite/Site__Tool__Google__Appdata/tree/dev/site/api/v0/v0.8/v0.8.0",
+ "served": "https://appdata.google.tool.sovereignweb.site/api/v0/v0.8/v0.8.0/",
  "rule": "byte-identical copy of the released folder; manifest.json holds every file's sha256 and SRI; tests/g17-vendor.test.mjs checks them; never edited here, a new version is a new folder",
- "vendored_by": "cl-1.google.gmail@dinis (remember account, Dinis 13 Dec)"
+ "vendored_by": "cl-1.google.gmail@dinis (Safari: Continue with Google)"
 }
