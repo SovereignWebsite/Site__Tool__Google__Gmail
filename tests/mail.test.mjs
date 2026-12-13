@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMailbox, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
-import { createGmail } from '../site/app/vendor/g17/v0.5.0/index.mjs';
+import { createGmail } from '../site/app/vendor/g17/v0.7.0/index.mjs';
 import { SCOPES, SIGN_IN_SCOPES } from '../site/app/gmail-session.mjs';
 
 const encode = (data) => Buffer.from(data).toString('base64url');
@@ -18,7 +18,7 @@ const message = (id, payload = {}) => ({
   payload: { headers: demoHeaders, ...payload },
 });
 
-function fake() {
+function fake({ remember, storage } = {}) {
   const asks = [], calls = [], revoked = [];
   const state = {
     email: 'one@riskmandate.ai', now: 0,
@@ -34,6 +34,7 @@ function fake() {
   };
   const env = {
     now: () => state.now,
+    ...(storage ? { storage } : {}),
     gis: {
       initTokenClient(options) {
         asks.push(options);
@@ -54,7 +55,7 @@ function fake() {
       return state.api(url, options);
     },
   };
-  return { mailbox: createMailbox({ clientId: 'test', env }), calls, asks, revoked, state };
+  return { mailbox: createMailbox({ clientId: 'test', ...(remember === undefined ? {} : { remember }), env }), calls, asks, revoked, state };
 }
 
 test('identity, headers and text require explicit grants, with no automatic upgrade', async () => {
@@ -349,4 +350,71 @@ test('what reply all shows is what G17 replyAll would send to, and what it does 
   await mailbox.signIn();
   await mailbox.grant('send');
   await assert.rejects(mailbox.replyAll(original, 'All', shown.cc), /Reopen/);
+});
+
+// Remember (G17 v0.7.0, the owner's decision of 13 Dec): opt-in, keeps the email and permission names, never the token.
+function memoryStore() {
+  const items = new Map();
+  return { items, getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)), removeItem: (k) => items.delete(k) };
+}
+
+test('remember is off by default and keeps nothing', async () => {
+  const storage = memoryStore();
+  const { mailbox } = fake({ storage });
+  await mailbox.signIn();
+  await mailbox.grant('metadata');
+  await mailbox.grant('readonly');
+  assert.equal(storage.items.size, 0);
+  assert.equal(mailbox.remembered(), null);
+  await mailbox.signOut();
+  assert.equal(storage.items.size, 0);
+});
+
+test('remember keeps the email and permission names only, restores them at the next sign-in, and Forget or Sign out clear it', async () => {
+  const storage = memoryStore();
+  const first = fake({ remember: true, storage });
+  await first.mailbox.signIn();
+  await first.mailbox.grant('metadata');
+  await first.mailbox.grant('readonly');
+  const kept = first.mailbox.remembered();
+  assert.equal(kept.email, 'one@riskmandate.ai');
+  for (const scope of [SCOPES.metadata, SCOPES.readonly]) assert.ok(kept.scopes.includes(scope));
+  assert.ok(!kept.scopes.includes(SCOPES.modify));
+  assert.deepEqual([...storage.items.keys()], ['g17.remember.v1.test']);
+  const raw = [...storage.items.values()][0];
+  assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ['email', 'expires', 'scopes']);
+  assert.doesNotMatch(raw, /fake\d|token|Bearer/i);
+
+  // A new page: one Sign in asks for everything remembered, with the account as login_hint, and no other prompt.
+  const next = fake({ remember: true, storage });
+  await next.mailbox.signIn();
+  assert.equal(next.asks.length, 1);
+  assert.equal(next.asks[0].login_hint, 'one@riskmandate.ai');
+  assert.equal(next.asks[0].scope, [...SIGN_IN_SCOPES, SCOPES.metadata, SCOPES.readonly].join(' '));
+  assert.ok(next.mailbox.has('metadata') && next.mailbox.has('readonly') && !next.mailbox.has('modify'));
+  assert.equal((await next.mailbox.get('a')).text, 'Olá');
+
+  // Forget clears what this browser keeps; the page's sign-in stays.
+  next.mailbox.forget();
+  assert.equal(storage.items.size, 0);
+  assert.equal(next.mailbox.remembered(), null);
+  assert.ok(next.mailbox.isSignedIn());
+
+  // Sign out clears it too, even from a mailbox made without remember.
+  await first.mailbox.grant('send');
+  assert.equal(storage.items.size, 1);
+  const plain = fake({ storage });
+  assert.equal(plain.mailbox.remembered().email, 'one@riskmandate.ai');
+  await first.mailbox.signOut();
+  assert.equal(storage.items.size, 0);
+  await next.mailbox.grant('send');
+  assert.equal(storage.items.size, 1);
+  await plain.mailbox.signOut();
+  assert.equal(storage.items.size, 0);
+
+  // After Sign out, the next sign-in with remember asks for identity only.
+  const later = fake({ remember: true, storage });
+  await later.mailbox.signIn();
+  assert.equal(later.asks[0].scope, SIGN_IN_SCOPES.join(' '));
+  assert.equal(later.asks[0].login_hint, undefined);
 });

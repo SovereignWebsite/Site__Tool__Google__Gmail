@@ -2,8 +2,8 @@
 // Brief G8-G9 acceptance 5: refuse a token wider than asked; an outside account gets a plain message, not an error page.
 import assert from 'node:assert/strict';
 const { createSession, SCOPES, SIGN_IN_SCOPES, NOT_THIS_DOMAIN, TOKEN_HOSTS, G17_VERSION } = await import('../site/app/gmail-session.mjs');
-// G28: the session is G17's (vendored v0.5.0), not a copy in this site.
-assert.equal(G17_VERSION, 'v0.5.0');
+// G28: the session is G17's (vendored v0.7.0), not a copy in this site.
+assert.equal(G17_VERSION, 'v0.7.0');
 const id = SIGN_IN_SCOPES.join(' ');
 function fake({ scope, error, email = 'test.user@riskmandate.ai', verified = true, hd } = {}) {
   const asks = [], calls = [], revoked = [];

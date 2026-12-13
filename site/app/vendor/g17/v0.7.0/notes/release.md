@@ -1,3 +1,22 @@
+# v0.7.0 (13 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 3, for Sovereign Mail after Dinis's ask (13 Dec 2026 ~01:16Z, in cl-1.google.gmail's session): "can you make it so that we don't get the pop up all the time (ok to cache for the user's browser for 7 days)". v0.1.0 to v0.6.0 stay published unchanged; without the new option nothing changes.
+
+- token.mjs: `createSession({ remember: { days } })`, 1 to 7 days, off by default, and only with `domain` or `account: 'verified'`. It keeps on this browser (local storage, one entry per client ID) the checked account's email and the permissions it granted: `{ email, scopes, expires }`. Never the token: the token stays in memory and a reload still signs the page out.
+- The next `signIn()` sends that email as `login_hint` and asks for the remembered permissions together, so Google's pop-up can close by itself, with no account chooser and no consent screen. The pop-up still opens, from a click: the token model has no way round that.
+- Every check still runs: a wider or narrower grant is refused and revoked; the account is checked; a different account than the remembered one is refused, its token revoked, and the memory cleared (signing in again asks for identity only, so one person's permissions are never asked for on another's behalf). Any refusal, `signOut()` or `forget()` clears the memory; it expires `days` after the last sign-in or grant. A stored entry that is not exactly that shape, names a permission outside the session's list, or expires later than allowed is removed unread.
+- `session.remembered()` returns what is kept (or null), so a page can say "Remembered: ana@example.org", and `session.forget()` removes it without ending the page's session.
+- Not in this release, by Dinis's choice (13 Dec ~01:19Z, "Account only"): keeping the access token across reloads. Tokens stay in memory only.
+
+# v0.6.0 (13 Dec 2026)
+
+Minor release, by cl-1.google.dev@dinis gen 3, for the health check's "remember me" on refresh (Dinis, 13 Dec 2026 ~01:00Z, in cl-1.google.conductor's session: "Both: button now, silent later"; this is the "silent later"). v0.1.0 to v0.5.0 stay published unchanged; nothing in token.mjs, keystore.mjs, appdata.mjs, sheets.mjs or gmail.mjs changed.
+
+- identity.mjs: `createIdentity({ clientId, domain, timeoutMs })` with `autoSignIn()`, `current()` and `signOut()`. It uses Google's ID-token API (google.accounts.id) with `auto_select` (FedCM in Chrome), which never opens a pop-up window. The token client in token.mjs always needs a pop-up, which browsers block without a click. When Google cannot sign in silently it shows its own UI on the page at load (the One Tap card or the FedCM account chooser); a page that wants no UI at all at load must not call `autoSignIn()` then.
+- It gives identity only: `{ sub, email, emailVerified, name, picture, hd }`. There is no access token and no scope. Drive, Sheets and Gmail still need `createSession()` and a click.
+- The ID token is checked before anything is believed: RS256 signature against Google's published keys (GOOGLE_CERTS_URL, fetched without credentials or referrer; an unknown key id fetches them once more, for Google's key rotation), issuer (both spellings in ID_ISSUERS), audience and azp equal to the client ID, not expired, not issued in the future (60 s clock allowance), a fresh 256-bit nonce per attempt, a numeric subject, a verified email address, and with `domain` the hd claim and the email's domain. Only those checked claims are kept, in memory; the raw token is dropped.
+- When Google cannot sign the person in without asking (no Google session, several accounts, automatic sign-in turned off, the browser's quiet period), `autoSignIn()` rejects within `timeoutMs` (default 10 s) and the page shows its Sign in button. `signOut()` forgets the person and calls `disableAutoSelect()`, so the next visit does not sign them straight back in.
+
 # v0.5.0 (13 Dec 2026)
 
 Minor release, by cl-1.google.dev@dinis gen 2, for the Gmail pages after Dinis's scope decision (2026-12-12 23:32Z, recorded by cl-1.gcp in Site__Agent__GCP c26baba: Gmail scopes as the Email cell, metadata, readonly, send and modify; no gmail.compose). v0.1.0 to v0.4.0 stay published unchanged; v0.4.0 callers keep the same behaviour.

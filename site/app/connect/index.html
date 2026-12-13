@@ -32,12 +32,15 @@
 </header>
 <main id="main" class="doc">
 <h2>Connect your Google account</h2>
-<p>For now, only Google accounts the owner has added as test users (Google's Testing mode, until Google verifies the app). Your token stays in this page's memory: reloading or leaving the page signs you out. Each button asks Google for one permission, only when you press it. <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a>. Not affiliated with or endorsed by Google.</p>
+<p>For now, only Google accounts the owner has added as test users (Google's Testing mode, until Google verifies the app). Your token stays in this page's memory: reloading or leaving the page signs you out. Each button asks Google for one permission, only when you press it, unless you tick Remember below. <a href="/privacy/">Privacy</a> · <a href="/terms/">Terms</a>. Not affiliated with or endorsed by Google.</p>
 <p id="notready" class="demo-banner" role="note" hidden><strong>Not connected to Google yet.</strong> This site's Google client has not been made, so sign-in is off. The <a href="/designs/">designs</a> run in demo mode on a synthetic mailbox meanwhile.</p>
 <p class="actions">
   <button id="signin" type="button" class="primary">Sign in with Google</button>
   <button id="signout" type="button" hidden>Sign out</button>
 </p>
+<p><label><input id="remember" type="checkbox" aria-describedby="remember-note"> Remember this account on this browser for 7 days</label></p>
+<p id="remember-note">This browser keeps your email address and which Gmail permissions you allowed (never your sign-in token) for up to 7 days. With it on, Sign in restores all of them at once, including reading your whole mailbox and changing mail. Sign out or Forget clears it.</p>
+<p id="remembered" hidden><span id="remembered-email"></span> <button id="forget" type="button">Forget</button></p>
 <p id="who" role="status" aria-live="polite"></p>
 <h3>Permissions, one per feature</h3>
 <ul class="grants">

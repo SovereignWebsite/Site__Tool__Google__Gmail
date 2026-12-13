@@ -1,11 +1,11 @@
 {
- "version": "v0.5.0",
+ "version": "v0.7.0",
  "files": [
   {
    "path": "README.md",
-   "size": 5648,
-   "sha256": "afcde044e3e94033702dc4f343d465d00c6c325a27739bc8408ce4ee14d48005",
-   "integrity": "sha384-o7/iYB9CZJQFv40QAdL706BD7b0MFeRsFMHgvQHX9tL2FflbBwdeKuMUZilHpHAW"
+   "size": 8188,
+   "sha256": "a90f881946fac8b3838e0ec6d145d9b226b8dee75b10adf10792053039faac67",
+   "integrity": "sha384-dpcU6FkypUhEGwp74zJh16M++IVx0IJyDJjRymLfa+VsItZuwn6Sq+o/dxAT9t5u"
   },
   {
    "path": "appdata.mjs",
@@ -26,10 +26,16 @@
    "integrity": "sha384-uTLglr1bfRa2pd1Fb2PfrmK9uQfXEh2bpAhKCDoN/Rx4VJfcfkijfu4XRGwcH1rj"
   },
   {
+   "path": "identity.mjs",
+   "size": 8457,
+   "sha256": "08568aa7a2c8ed11251a4f4beb1c70b959bc204faedef38026ea91bbbab700d6",
+   "integrity": "sha384-SvsPgzzMmmGDTSomFFA9tii2pYG6uGpmXsBpBYvlO7JCUEsEjDWxqa85kmjH5y1f"
+  },
+  {
    "path": "index.mjs",
-   "size": 647,
-   "sha256": "daae0ac499ad961253f966f97a0f06887a5eda734f01ee6523214317d7b09094",
-   "integrity": "sha384-jl3llltYzhSjfykytyhPDv5QNLFhC3ZSXq5/sMIoMCK40odFd5HVRbgaEukOLbwn"
+   "size": 726,
+   "sha256": "69230263544b51ca5e0d0a69a82c56f8161c359290a9b9e696de3191db64d6b7",
+   "integrity": "sha384-S7AU9lX2xr/cum7foK/LwNFYQpiV2+OLtgiQ10PBtn5fRd5O9ylbfEPrI5G28mGP"
   },
   {
    "path": "keystore.mjs",
@@ -39,15 +45,15 @@
   },
   {
    "path": "notes/release.md",
-   "size": 8097,
-   "sha256": "c060debbad7f1ff9a33f907c4912740b2004db86f460102e6404401defd38be8",
-   "integrity": "sha384-WIr79ipWVq2vGcZcXOpprBMerS8CN/F6pVWTfiKRplpp1DM7VfObzv2l2JSo4aLV"
+   "size": 12014,
+   "sha256": "1e6100251fd6603d94c2eee032fe2b4b340c3370bf73ccec280f8362386fc8d4",
+   "integrity": "sha384-fBM/ICUkNEttUWjc+xfp69ExwJ0AmytNfogxGJwhOOnCTutRZGq20lawqCLajSbg"
   },
   {
    "path": "notes/security.md",
-   "size": 4809,
-   "sha256": "c47f721035ac4b2d54d4760206f85addf8c58fb6403c0e6e37b5bc91514d5d12",
-   "integrity": "sha384-YVPdsWzGoReINKi+UG7RlyWRR/hTKfXtE5+zOB0RzkOy6BV0w7AS7YWBKgc2eSoR"
+   "size": 6937,
+   "sha256": "5c7cd80c0df635ef63dbe58856a56035dd7d7521cc99fcc18a66fd2bdc7f7a21",
+   "integrity": "sha384-1g3nS2TVHM8Sfe1o3nSkeV75UJKHpQ2EiDO5r0Tnn5InPjQPKHG94VFUu8Z712dV"
   },
   {
    "path": "sheets.mjs",
@@ -57,9 +63,9 @@
   },
   {
    "path": "token.mjs",
-   "size": 9632,
-   "sha256": "2849747dde86e343dde0bb6ccdb22ddd1ba05cd9e6211a978090de33e37dd862",
-   "integrity": "sha384-QaREc2Vz8JPIz+1q+odi829eMV0Tp/AioNrpfTIEPNlppIBjrACchOyeDsq4/jKU"
+   "size": 13263,
+   "sha256": "017f5d9b06793a3780a6161c07f85ca8db7226c509ca80b9c6ddb6e4dd3d2fd0",
+   "integrity": "sha384-nSnNfAILgNmXX8uIbuSMnpmajTU6Ri8JF5b4t1wInCEwzPhf0vEKFGg9TXooRdJo"
   }
  ]
 }

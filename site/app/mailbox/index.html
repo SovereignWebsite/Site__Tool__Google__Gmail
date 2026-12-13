@@ -58,10 +58,13 @@
             <label id="client-label" class="field" hidden><span>Google client</span><select id="client"></select></label>
             <button id="prepare" type="button">Load Google sign-in</button>
             <button id="signin" type="button" hidden>Sign in with Google</button>
+            <label class="remember"><input id="remember" type="checkbox" aria-describedby="remember-note"> Remember this account on this browser for 7 days</label>
+            <p id="remember-note" class="small muted">This browser keeps your email address and which Gmail permissions you allowed (never your sign-in token) for up to 7 days. With it on, Sign in restores all of them at once, including reading your whole mailbox and changing mail. Sign out or Forget clears it.</p>
+            <p id="remembered" class="tools small" hidden><span id="remembered-email"></span><button id="forget" type="button">Forget</button></p>
           </div>
         </section>
       </div>
-      <p class="muted">Mail and sign-in details stay in memory. Leaving this page clears the session and unsent messages.</p>
+      <p class="muted">Mail and your sign-in token stay in this page's memory only. Leaving this page clears the session and unsent messages.</p>
     </section>
     <section id="permission" class="panel narrow" hidden>
       <h2>Show your inbox</h2>
