@@ -130,20 +130,21 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   // Safari (brief 2026-12-13-safari-sign-in, item 3): when Google's window is blocked or closes at once, offer
   // "Continue with Google", which presses the same button again from a fresh tap so the browser allows the window.
   const BLOCKED = new Set(['popup_blocked', 'popup_closed']);
-  let pressed = null;
+  let pressed = null, retryTarget = null;
   doc.addEventListener('click', (event) => {
     const button = event.target?.closest?.('button');
     if (button && button !== $('retry-google')) pressed = button;
   }, true);
   $('retry-google').addEventListener('click', () => {
     $('retry-row').hidden = true;
-    const again = pressed;
-    pressed = null;
+    const again = retryTarget;
+    retryTarget = null;
     if (again) again.click();
   });
   async function action(s, task, progress = '') {
     if (busy || current !== s) return;
     $('retry-row').hidden = true;
+    retryTarget = null;
     lock(true);
     print(progress);
     try {
@@ -156,6 +157,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
       const reason = error.reason ?? error.cause?.reason;
       if (!s.demo && BLOCKED.has(reason) && pressed) {
         print('Google\'s window was blocked or closed before it opened. Press Continue with Google to try again.', true);
+        retryTarget = pressed; // fixed now: a later click elsewhere does not change what Continue repeats
         $('retry-row').hidden = false;
       } else {
         print(error.message || 'Could not complete this action.', true);

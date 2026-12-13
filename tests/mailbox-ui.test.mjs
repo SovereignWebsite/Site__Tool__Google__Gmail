@@ -642,6 +642,8 @@ test('Safari: a blocked Google window offers Continue with Google, which presses
   assert.equal(tries, 1);
   assert.equal($('retry-row').hidden, false);
   assert.match($('status').textContent, /Continue with Google/);
+  // A later click elsewhere (here the client list) must not change what Continue repeats.
+  doc.listeners.click({ target: { closest: () => $('client') } });
   doc.listeners.click({ target: { closest: () => $('retry-google') } });
   await $('retry-google').click();
   await new Promise((r) => setTimeout(r, 0));
