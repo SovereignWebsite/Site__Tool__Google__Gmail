@@ -52,6 +52,20 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   $('unavailable').hidden = !!clients.length;
   $('client-label').hidden = clients.length < 2;
 
+  // Remember (G17 v0.7.0, opt-in): what this browser keeps for the chosen client is the email and permission names,
+  // shown as text. A box made only to read or clear it never signs in.
+  function memory() {
+    const client = clients[$('client').value];
+    return client ? live({ clientId: client.clientId, domain: config.domain }) : null;
+  }
+  function recall() {
+    let kept = null;
+    try { kept = memory()?.remembered?.() || null; } catch { kept = null; }
+    set('remembered-email', kept ? 'Remembered: ' + kept.email : '');
+    $('remembered').hidden = !kept;
+    $('remember').checked = !!kept;
+  }
+
   let current = null;
   let busy = false;
   let pendingFocus;
@@ -102,6 +116,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('undo-note');
     show('welcome', 'sample');
     lock(false);
+    recall();
     print(message);
   }
 
@@ -135,7 +150,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     if (busy || current) return;
     const client = clients[$('client').value];
     if (!demo && !client) return;
-    const s = { demo, box: demo ? sample() : live({ clientId: client.clientId, domain: config.domain }) };
+    const s = { demo, box: demo ? sample() : live({ clientId: client.clientId, domain: config.domain, remember: $('remember').checked }) };
     current = s;
     return action(s, async () => {
       await s.box.signIn();
@@ -148,7 +163,8 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
       $('account').hidden = false;
       show('permission', 'list');
       print();
-      if (demo) await initialise(s);
+      // A remembered sign-in already holds the headers permission: list mail at once, as after the button.
+      if (demo || s.box.has('metadata')) await initialise(s);
     }, demo ? 'Opening sample inbox…' : 'Waiting for Google…');
   }
   $('sample').addEventListener('click', () => start(true));
@@ -166,11 +182,27 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     finally { lock(false); }
   });
   $('signin').addEventListener('click', () => start(false));
+  $('client').addEventListener('change', () => { if (!busy && !current) recall(); });
+  // Unticking Remember forgets at once; ticking it keeps nothing until the next sign-in.
+  $('remember').addEventListener('change', () => {
+    if (busy || current || $('remember').checked) return;
+    try { memory()?.forget?.(); } catch { /* storage unavailable: nothing kept */ }
+    recall();
+  });
+  $('forget').addEventListener('click', () => {
+    if (busy || current) return;
+    try { memory()?.forget?.(); } catch { /* storage unavailable: nothing kept */ }
+    recall();
+    pendingFocus = null;
+    $('remember').focus();
+    print('This browser no longer remembers the account.');
+  });
   $('signout').addEventListener('click', () => {
     const s = current;
     if (!s) return;
+    const ending = s.box.signOut(); // Also forgets what this browser remembered, before the page shows it again.
     reset(s.demo ? 'Sample messages cleared.' : 'Signed out on this page.');
-    return s.box.signOut().catch(() => {
+    return ending.catch(() => {
       if (!current) print('Signed out here. Check Google account permissions to remove this app’s access.', true);
     });
   });
@@ -218,7 +250,9 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('title', view.name);
     set('access', s.demo
       ? 'Try from:maya or subject:"seed swap". All messages and sends are simulated.'
-      : 'Opening a message or searching asks for read access to your whole mailbox, including messages outside this list and search results.');
+      : s.box.has('readonly')
+        ? 'You allowed read access to your whole mailbox, so opening a message or searching does not ask again.'
+        : 'Opening a message or searching asks for read access to your whole mailbox, including messages outside this list and search results.');
     set('labels');
     for (const folder of s.labels) {
       const button = element('button', folder.name);
@@ -500,6 +534,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
 
   // Clear visible content on history navigation, including browser back-forward cache.
   doc.defaultView.addEventListener('pagehide', () => reset());
+  recall();
   doc.addEventListener('visibilitychange', () => {
     if (current?.email && !current.box.isSignedIn()) reset('Your session ended. Sign in again.');
   });

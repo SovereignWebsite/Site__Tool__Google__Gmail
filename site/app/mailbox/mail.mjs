@@ -140,8 +140,11 @@ function bodyText(payload) {
   catch { return null; } // An unreadable part must not block the rest of a thread.
 }
 
-export function createMailbox({ clientId, domain, env = {} } = {}) {
+// remember: the person's Remember tick (G17 v0.7.0, off by default). With it, Sign in restores every permission
+// granted before on this browser in one step; every check below still runs on that sign-in.
+export function createMailbox({ clientId, domain, remember = false, env = {} } = {}) {
   let generation = 0;
+  let memory = null;
   let sending = false;
   let authorising = false;
   const owners = new WeakMap();
@@ -150,7 +153,7 @@ export function createMailbox({ clientId, domain, env = {} } = {}) {
     // G17 checks the domain and verified address. Also pin this mailbox to
     // that address on every later grant, before G17 accepts the new account.
     const request = env.fetch || ((...args) => globalThis.fetch(...args));
-    const current = createSession({ clientId, domain, env: {
+    const current = createSession({ clientId, domain, remember: remember === true, env: {
       ...env,
       async fetch(url, init) {
         const response = await request(url, { ...init, redirect: 'error', cache: 'no-store' });
@@ -166,6 +169,9 @@ export function createMailbox({ clientId, domain, env = {} } = {}) {
     return current;
   }
   let session = newSession();
+  // What this browser remembers is read and cleared through a session that never signs in, so the page can show
+  // it, and Forget or Sign out can clear it, whether or not this sign-in was asked to remember.
+  const kept = () => memory || (memory = createSession({ clientId, domain, remember: true, env }));
 
   async function authorise(name) {
     if (authorising) throw new Error('Finish the current sign-in first.');
@@ -253,11 +259,16 @@ export function createMailbox({ clientId, domain, env = {} } = {}) {
     email: () => session.isSignedIn() ? session.email() : '',
     has: (name) => session.has(name),
     signIn() { return authorise(); },
+    /** { email, scopes, expires } this browser remembers for this client, or null. Never a token. */
+    remembered: () => (clientId ? kept().remembered() : null),
+    /** Forget the remembered account on this browser. A sign-in in progress on this page is not ended. */
+    forget() { kept().forget(); },
     signOut() {
       const previous = session;
       generation++;
       authorising = false;
       session = newSession();
+      kept().forget();
       return previous.signOut();
     },
     async grant(name) {

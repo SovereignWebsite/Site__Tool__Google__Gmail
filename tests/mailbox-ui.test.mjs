@@ -493,3 +493,133 @@ test('live changes: modify is asked for only from the button after the warning, 
   assert.equal(posts.length, 7);
   await click('signout');
 });
+
+// Remember (G17 v0.7.0, opt-in, the owner's decision of 13 Dec): the email and permission names only, never the token.
+function liveGoogle(storage) {
+  const requests = [];
+  const posts = [];
+  const message = { id: 'id1', threadId: 'thread', labelIds: ['INBOX'], payload: {
+    headers: [{ name: 'From', value: 'sender@example.org' }, { name: 'Subject', value: 'Plan' }], mimeType: 'text/plain', body: { data: btoa('Hello') } } };
+  const env = {
+    storage,
+    gis: {
+      initTokenClient(opts) {
+        requests.push(opts);
+        return { requestAccessToken: () => opts.callback({ scope: opts.scope, access_token: 'secret-token-value', expires_in: 3600 }) };
+      },
+      revoke(_, done) { done(); },
+    },
+    async fetch(url, init = {}) {
+      if (url.includes('userinfo')) return Response.json({ email: 'test@riskmandate.ai', email_verified: true, hd: 'riskmandate.ai' });
+      if (init.method === 'POST') { posts.push(url); return Response.json({ id: 'id1', threadId: 'thread' }); }
+      if (url.endsWith('/labels')) return Response.json({ labels: [] });
+      if (url.includes('/messages?')) return Response.json({ messages: [{ id: 'id1', threadId: 'thread' }] });
+      return Response.json(message);
+    },
+  };
+  return { requests, posts, env };
+}
+function memoryStore() {
+  const items = new Map();
+  return { items, getItem: (k) => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)), removeItem: (k) => items.delete(k) };
+}
+
+test('remember is off by default: nothing kept, and the whole-mailbox warning still shows', async () => {
+  const storage = memoryStore();
+  const google = liveGoogle(storage);
+  const { $, click } = render({ clientId }, { prepare() {}, live: (opts) => createMailbox({ ...opts, env: google.env }) });
+  assert.match(page, /<label[^>]*><input id="remember" type="checkbox"[^>]*> Remember this account on this browser for 7 days<\/label>/);
+  assert.match(page, /never your sign-in token\) for up to 7 days\. With it on, Sign in restores all of them at once, including reading your whole mailbox and changing mail\. Sign out or Forget clears it\./);
+  assert.equal($('remember').checked, false);
+  assert.ok($('remembered').hidden);
+  await click('prepare');
+  await click('signin');
+  await click('list');
+  assert.match($('access').textContent, /asks for read access to your whole mailbox/);
+  await $('messages').children[0].click();
+  await click('toggle-star');
+  assert.equal($('changes').hidden, false);
+  assert.equal(storage.items.size, 0);
+  await click('signout');
+});
+
+test('remember on: kept without the token, shown at load with Forget, and Sign in restores every permission without prompts', async () => {
+  const storage = memoryStore();
+  let google = liveGoogle(storage);
+  let page1 = render({ clientId }, { prepare() {}, live: (opts) => createMailbox({ ...opts, env: google.env }) });
+  page1.$('remember').checked = true;
+  await page1.click('prepare');
+  await page1.click('signin');
+  page1.visible('permission');
+  await page1.click('list');
+  await page1.$('messages').children[0].click();
+  await page1.click('toggle-star');
+  page1.visible('changes');
+  await page1.click('allow-changes');
+  assert.match(google.requests.at(-1).scope, /gmail.modify/);
+  const raw = storage.items.get('g17.remember.v1.' + clientId);
+  assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ['email', 'expires', 'scopes']);
+  assert.equal(JSON.parse(raw).email, 'test@riskmandate.ai');
+  assert.doesNotMatch(raw, /secret-token-value|token/);
+  page1.doc.defaultView.listeners.pagehide();
+
+  // A new visit: the page shows who is remembered, as text, with Forget, and the box ticked.
+  google = liveGoogle(storage);
+  const { $, click, visible } = render({ clientId }, { prepare() {}, live: (opts) => createMailbox({ ...opts, env: google.env }) });
+  visible('remembered');
+  assert.equal($('remembered-email').textContent, 'Remembered: test@riskmandate.ai');
+  assert.equal($('remembered-email').children.length, 0);
+  assert.equal($('remember').checked, true);
+  assert.equal(google.requests.length, 0);
+  await click('prepare');
+  await click('signin');
+  assert.equal(google.requests.length, 1);
+  assert.equal(google.requests[0].login_hint, 'test@riskmandate.ai');
+  for (const scope of ['gmail.metadata', 'gmail.readonly', 'gmail.modify']) assert.match(google.requests[0].scope, new RegExp(scope));
+  visible('browse');
+  assert.match($('access').textContent, /does not ask again/);
+  await $('messages').children[0].click();
+  visible('reader');
+  await click('toggle-star');
+  assert.ok($('changes').hidden);
+  assert.equal(google.posts.length, 1);
+  assert.equal(google.requests.length, 1);
+  await click('signout');
+  assert.equal(storage.items.size, 0);
+  assert.ok($('remembered').hidden);
+  assert.equal($('remember').checked, false);
+});
+
+test('Forget and unticking Remember clear what this browser keeps', async () => {
+  const storage = memoryStore();
+  const kept = () => storage.items.set('g17.remember.v1.' + clientId, JSON.stringify({
+    email: 'test@riskmandate.ai', scopes: ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/gmail.readonly'], expires: Date.now() + 3600000 }));
+  kept();
+  const google = liveGoogle(storage);
+  const { $, click } = render({ clientId }, { prepare() {}, live: (opts) => createMailbox({ ...opts, env: google.env }) });
+  assert.equal($('remembered-email').textContent, 'Remembered: test@riskmandate.ai');
+  await click('forget');
+  assert.equal(storage.items.size, 0);
+  assert.ok($('remembered').hidden);
+  assert.equal($('remember').checked, false);
+  assert.match($('status').textContent, /no longer remembers/);
+  kept();
+  $('client').listeners.change();
+  assert.equal($('remember').checked, true);
+  $('remember').checked = false;
+  $('remember').listeners.change();
+  assert.equal(storage.items.size, 0);
+  assert.ok($('remembered').hidden);
+  assert.equal(google.requests.length, 0);
+});
+
+test('sample mode ignores remember and never makes a Google client', async () => {
+  const { $, click, visible } = render({}, { live() { assert.fail('unexpected Google client'); } });
+  $('remember').checked = true;
+  await click('sample');
+  visible('browse');
+  await $('messages').children[0].click();
+  visible('reader');
+  await click('signout');
+  visible('welcome');
+});
