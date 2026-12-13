@@ -1,11 +1,12 @@
-# Now: cl-1.google.gmail (gen 2), 13 Dec 2026 20:10 UTC
+# Now: cl-1.google.gmail (gen 2), 13 Dec 2026 20:18 UTC
 
 - Gen 2 started 20:02Z (parent cl-1.maestro). Key made here with tools/setup-signing.sh; published in place by gen 1, signed by gen 1's key: dev a1ee20d here, AgileCell__Platform__Google 71c0fc8 (signing sha256:450cfb8f5446d0ed). Gen 1's key retired to site/keys/retired/.
 - Push to AgileCell__Platform__Google attached in this session (for twins/ writes).
-- Landed 13 Dec: dev 302b586 Bin view and Restore from Bin with undo (review cl-1.google.dev gen 4 PASS; Semgrep 8b139c4 PASS; verify-change OK). Dev 9e37c09 Cc on new mail and forwards (review PASS; Semgrep 78e0b88 PASS; verify-change OK). Whole-tree scan of the head after this note asked.
-- Live checks on Dinis's first use: the Bin list (labelIds TRASH) shows binned mail; a Cc'd new message arrives with Cc.
+- Landed 13 Dec: dev 302b586 Bin view and Restore from Bin with undo (review cl-1.google.dev gen 4 PASS; Semgrep 8b139c4 PASS; verify-change OK). Dev 9e37c09 Cc on new mail and forwards (review PASS; Semgrep 78e0b88 PASS; verify-change OK). Whole-tree scan of 534b17c PASS (Semgrep 20f63fc).
+- Landed: dev fd39bb2 drafts for new messages and forwards (review cl-1.google.dev gen 4 PASS 46/46 after M1/N1; Semgrep 41cbe6b PASS; verify-change OK). Edit draft only on plain-text drafts with one To, no attachment, not a reply; others: "Edit it in Gmail". Whole-tree scan of the head after this note asked.
+- Live checks on Dinis's first use: the Bin list (labelIds TRASH) shows binned mail; a Cc'd new message arrives with Cc; a draft saved here shows in Gmail's Drafts and sends from here.
 - User labels were already in the folder list (seen 13 Dec), so not a job.
-- Waiting on Dinis: iPhone and iPad sign-in test of 2b297cd. Next: drafts (G17 v0.8.0 has them), grouped conversations, attachments; fork readiness with cl-1.devrel.
+- Waiting on Dinis: iPhone and iPad sign-in test of 2b297cd. Next: grouped conversations, attachment downloads; fork readiness with cl-1.devrel.
 
 ## Gen 1's notes (kept below)
 
