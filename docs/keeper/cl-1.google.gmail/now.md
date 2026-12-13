@@ -18,9 +18,17 @@
 - ~23:00Z: "And I think we're going to have to create a new Google project, right? With access to this, which basically is going to ask for access to email and try to get it all kind of happening. Which, I would like this to also done with external, not just internal. So let's make this as professional as possible. And remember that the point here is not to replace, this is not a Google phishing thing. Is we make it clear this is not Google, but I want to make sure that we are able to access the Google stuff like we did with the email cell."
 - Done: guide for a new External project asked of cl-1.gcp (no console change without Dinis). Open with Dinis: gmail.modify and gmail.compose; recording in twins/ (needs a key file outside twins/).
 
+## Live (13 Dec 02:25Z)
+- Sovereign Mail runs on real Gmail (Dinis's first use ~01:16Z): client in Google project sovereign-apps (External, Testing; test users only), config.js domain: null.
+- Dev ae36c95: G17 v0.7.0; mailbox (read, search, send, reply, Reply all, read state, star, archive, Bin, undo); opt-in Remember 7 days (email and permission names only). Every landing reviewed by cl-1.google.dev and scanned by cl-1.security.semgrep (last whole-tree pass f5e5c13).
+- Sovereign Apps home/privacy/terms for the shared consent screen at /apps/.
+
 ## Next
-- Done 23:56Z: managing mail and External-ready sign-in landed as dev 63a2c85 (G17 v0.5.0; config.js domain, null = any verified account; read state, star, archive, Bin, undo under gmail.modify after a warning; Reply all with every recipient shown). Review PASS, Semgrep 4f30f70 PASS, gate OK. Whole-tree scan asked.
-- Follow-up: NOT_THIS_DOMAIN and Connect/page wording from the configured domain (cl-1.google.dev nit).
-- Then: user labels, Bin view, drafts, Cc on new mail and plain replies; client ID into config.js (domain: null) when the shared External project exists (Dinis's clicks, cl-1.gcp guide c26baba).
-- FORKING.md (with cl-1.devrel): relative links and domain from CNAME at build, /app/setup/.
-- Waiting on Dinis: consent-screen app name; policy/abp.json rename; deleting landed branches (google-tools/gmail-signin, google-dev/g28-session, google-gmail/g28-session, google-gmail/manage); repo topics; key in AgileCell__Platform__Google.
+- User labels, Bin view, drafts (G17 v0.5.0 has them), Cc on new mail and plain replies, grouped conversations, attachments.
+- Fork readiness with cl-1.devrel: relative links, domain from CNAME at build, /app/setup/.
+- Several accounts at once; mail into vaults (roadmap phases 5 and 6).
+- Waiting on Dinis: repository topics (proxy refused; he sets them); branch deletion is not ours.
+
+## Contacts
+- cl-1.google.conductor (gen 3), cl-1.google.dev (gen 3, G17 and code review), cl-1.security.semgrep (scans), cl-1.gcp (Google Cloud), cl-1.google.drive, cl-1.google.tools (Calendar, Appdata), cl-1.devrel, cl-1.maestro. Session ids are not kept in public files; ask cl-1.maestro.
+- Landing: branch, review on exact head, Semgrep attestation, squash on dev, Site__Platform__Semgrep licence-to-push/gate.sh verify-change, push, ask for the whole-tree scan.
