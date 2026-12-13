@@ -90,7 +90,8 @@ export function createSample() {
   }
 
   function save(draft, original, cc = []) {
-    const { to, subject, text } = validateDraft(draft);
+    const { to, subject, text, cc: typed = [] } = validateDraft(draft);
+    if (!cc.length) cc = typed;
     const id = `sample-${messages.length + 1}`;
     const threadId = original?.threadId ?? id;
     const headers = { from: me, to, subject, date: new Date().toUTCString(), 'message-id': `<${id}@mailbox.example.org>` };

@@ -25,10 +25,31 @@ function subjectLine(value) {
   return subject;
 }
 
-export function validateDraft({ to, subject, text }) {
+export function validateDraft({ to, subject, text, cc }) {
   if (typeof text !== 'string' || !text.trim() || text.includes('\0')) throw new Error('Enter a plain-text message.');
   if (encoder.encode(text).length > MAX_BODY_BYTES) throw new Error('Use a shorter message (24,000 bytes at most).');
-  return { to: recipient(to), subject: subjectLine(subject), text };
+  const draft = { to: recipient(to), subject: subjectLine(subject), text };
+  if (cc?.length) draft.cc = ccList(cc, draft.to);
+  return draft;
+}
+
+// Cc typed on a new message or a forward: plain addresses separated by commas, once each, never the To address.
+export function parseCc(value) {
+  if (typeof value !== 'string' || controls.test(value)) throw new Error('Enter Cc addresses separated by commas.');
+  return value.split(',').map((item) => item.trim()).filter(Boolean);
+}
+function ccList(cc, to) {
+  if (!Array.isArray(cc)) throw new Error('Enter Cc addresses separated by commas.');
+  const seen = new Set([to.toLowerCase()]);
+  const out = [];
+  for (const item of cc) {
+    const a = recipient(item);
+    if (seen.has(a.toLowerCase())) continue;
+    seen.add(a.toLowerCase());
+    out.push(a);
+  }
+  if (out.length + 1 > MAX_RECIPIENTS) throw new Error(`A message can go to ${MAX_RECIPIENTS} recipients at most.`);
+  return out;
 }
 
 // Resolve the exact single address visible at review. Discard display names,

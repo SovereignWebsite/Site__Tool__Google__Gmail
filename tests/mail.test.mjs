@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMailbox, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
+import { createMailbox, parseCc, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
 import { createGmail } from '../site/app/vendor/g17/v0.8.0/index.mjs';
 import { SCOPES, SIGN_IN_SCOPES } from '../site/app/gmail-session.mjs';
 
@@ -158,11 +158,15 @@ test('only reviewed, single-address plain text is passed to G17 send or reply', 
   assert.deepEqual(fields, { to: 'support@example.test', subject: 'Re: Meeting' });
   await assert.rejects(mailbox.send(draft), /permission: send/);
   await mailbox.grant('send');
-  await mailbox.send({ ...draft, cc: 'other@example.test' });
+  await assert.rejects(mailbox.send({ ...draft, cc: 'other@example.test' }), /Cc addresses/);
+  await assert.rejects(mailbox.send({ ...draft, cc: ['Other <other@example.test>'] }), /without a display name/);
+  await assert.rejects(mailbox.send({ ...draft, cc: ['a@example.test\r\nBcc: x@example.test'] }), /email address/);
+  await mailbox.send(draft);
   await mailbox.reply(original, 'OK');
+  await mailbox.send({ ...draft, cc: ['two@example.test', 'ONE@example.test', 'two@example.test', 'three@example.test'] });
   const posts = calls.filter(({ options }) => options.method === 'POST');
-  assert.equal(posts.length, 2);
-  const [newMail, reply] = posts.map(({ options }) => JSON.parse(options.body));
+  assert.equal(posts.length, 3);
+  const [newMail, reply, withCc] = posts.map(({ options }) => JSON.parse(options.body));
   const mime = (record) => Buffer.from(record.raw, 'base64url').toString();
   assert.ok(mime(newMail).startsWith('To: one@example.test\r\nSubject: =?UTF-8?B?Q2Fmw6k=?='));
   assert.doesNotMatch(mime(newMail), /Cc:|Bcc:/i);
@@ -170,6 +174,9 @@ test('only reviewed, single-address plain text is passed to G17 send or reply', 
   assert.equal(reply.threadId, 't123');
   assert.ok(mime(reply).startsWith('To: ' + fields.to + '\r\nSubject: ' + fields.subject + '\r\n'));
   assert.ok(mime(reply).includes('In-Reply-To: <one@example.test>\r\nReferences: <zero@example.test> <one@example.test>'));
+  assert.ok(mime(withCc).startsWith('To: one@example.test\r\nCc: two@example.test, three@example.test\r\nSubject: '));
+  assert.doesNotMatch(mime(withCc), /Bcc:/i);
+  assert.deepEqual(parseCc(' two@example.test, ,three@example.test '), ['two@example.test', 'three@example.test']);
   await mailbox.signOut();
   await mailbox.signIn();
   await mailbox.grant('send');
