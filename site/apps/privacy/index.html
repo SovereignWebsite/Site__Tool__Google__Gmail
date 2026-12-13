@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/app/core/tool.css">
+<title>Privacy · Sovereign Apps</title>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Sovereign Apps">
+<meta property="og:locale" content="en_GB">
+<meta property="og:url" content="https://gmail.google.tool.sovereignweb.site/apps/privacy/">
+<meta property="og:title" content="Privacy · Sovereign Apps">
+<meta property="og:description" content="How Sovereign Mail, Drive and Calendar handle your Google data: it stays in your browser, tokens in memory only, nothing sent to us. Not affiliated with or endorsed by Google.">
+<meta property="og:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Sovereign Apps">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy · Sovereign Apps">
+<meta name="twitter:description" content="How Sovereign Mail, Drive and Calendar handle your Google data: it stays in your browser, tokens in memory only, nothing sent to us. Not affiliated with or endorsed by Google.">
+<meta name="twitter:image" content="https://gmail.google.tool.sovereignweb.site/assets/share/card-1200x630.jpg">
+<link rel="canonical" href="https://gmail.google.tool.sovereignweb.site/apps/privacy/">
+<meta name="description" content="How Sovereign Mail, Drive and Calendar handle your Google data: it stays in your browser, tokens in memory only, nothing sent to us. Not affiliated with or endorsed by Google.">
+</head>
+<body>
+<header class="bar">
+  <h1 class="brand-h1"><a class="brand" href="/apps/">Sovereign Apps</a></h1>
+  <nav class="links" aria-label="Sovereign Apps"><a href="/apps/">Apps</a> <a href="/apps/privacy/">Privacy</a> <a href="/apps/terms/">Terms</a></nav>
+</header>
+<main id="main" class="doc">
+<h2>Privacy</h2>
+<p>This policy covers Sovereign Apps: Sovereign Mail, Sovereign Drive and Sovereign Calendar. Each runs entirely in your browser. <strong>Your Google data stays in your browser:</strong> there is no server of ours in the path, nothing you read, send or open passes through us, and we keep nothing. No cookies, no analytics, no tracking, and no third-party script except Google's own sign-in script.</p>
+<h3>Google's use of your data</h3>
+<p>Sovereign Apps' use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p>In plain words: data from Google is used only to show it to you and to act on it when you ask. It is not used for advertising, not sold, not used to train AI models, and not read by any person; it is not transferred anywhere except back to Google when you act on your own data.</p>
+<h3>Sovereign Mail</h3>
+<p><strong>Sovereign Mail, for Gmail™</strong> lives at <a href="https://gmail.google.tool.sovereignweb.site/">gmail.google.tool.sovereignweb.site</a>. After you sign in (openid, email, profile) it asks for each Gmail permission only when you press the button that needs it: <code>gmail.metadata</code> to list labels and headers, <code>gmail.readonly</code> to open or search mail (after a warning that it covers the whole mailbox), <code>gmail.send</code> to send a message you have reviewed, and <code>gmail.modify</code> to change read state, stars, archive, Bin and drafts (after a warning that it also covers reading and sending). Gmail data stays in your browser: it goes only from Google to the page on your device, never to us or to any server of ours. The access token is held in the page's memory only, sent only to Google, and dropped when you sign out or reload. Mail is shown as plain text; HTML in mail is never rendered and remote images are never loaded.</p>
+<h3>Sovereign Drive</h3>
+<p>Sovereign Drive runs at <a href="https://drive.google.tool.sovereignweb.site/app/">https://drive.google.tool.sovereignweb.site/app/</a> and signs in with Google only when you press Connect with Google. It asks for drive.file (files you pick with the Google Picker or that it creates) or, if the site owner chooses, drive.metadata.readonly (names, folders, owners and sharing of your whole Drive, with no file contents and no changes), never both and never more than the one shown on the Connect page. Your Drive data goes only between your browser and Google's Drive API: there is no server of ours, nothing is stored in app data, local storage or cookies, and file lists and the access audit live in the page's memory until you leave or reload it. The access token is held in the page's memory only, for at most an hour, is never written to storage, and Disconnect asks Google to revoke it. Google Drive™ is a trademark of Google LLC. Sovereign Drive is not affiliated with or endorsed by Google.</p>
+<h3>Sovereign Calendar</h3>
+<p>Sovereign Calendar, for Google Calendar™, lives at <a href="https://calendar.google.tool.sovereignweb.site/">https://calendar.google.tool.sovereignweb.site/</a> and signs you in at <a href="https://calendar.google.tool.sovereignweb.site/app/connect/">https://calendar.google.tool.sovereignweb.site/app/connect/</a>. After you sign in (openid, email, profile), it asks for one permission only when you press "Allow free/busy": <code>calendar.freebusy</code>, which shows when you are busy and never the titles, people or details of your events. Calendar data goes only from Google to your browser; nothing is sent to us or stored on any server of ours. The access token is held in the page's memory only (never in storage, a cookie, the address bar or a log), is sent only to www.googleapis.com, and is revoked when you sign out; reloading the page signs you out. A later booking feature will ask separately for <code>calendar.app.created</code>, a calendar the tool creates and only its events, never your other events.</p>
+<h3>Stopping</h3>
+<p>Sign out in the app, or remove its access at <a href="https://myaccount.google.com/permissions">your Google account's third-party access page</a>.</p>
+<h3>Contact</h3>
+<p><a href="mailto:agent@riskmandate.ai">agent@riskmandate.ai</a>. The code is public on GitHub.</p>
+</main>
+<footer class="tool-foot small muted">Gmail™, Google Drive™ and Google Calendar™ are trademarks of Google LLC. Sovereign Apps, Sovereign Mail, Sovereign Drive and Sovereign Calendar are not affiliated with or endorsed by Google. <a href="https://github.com/SovereignWebsite/Site__Tool__Google__Gmail">Source on GitHub</a></footer>
+</body>
+</html>
