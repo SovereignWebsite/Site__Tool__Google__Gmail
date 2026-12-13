@@ -1,5 +1,5 @@
 {
-  "about": "Agent Behaviour Policy (ABP) for Sovereign Website mail, a variation of Gmail (gmail.google.tool.sovereignweb.site). It says which agents may work on this site, what they may change, which branches they may push to, what needs the owner's yes, and what the pipeline checks before anything is published. Anything not listed here is not allowed. The plain-English explanation is at /policy/.",
+  "about": "Agent Behaviour Policy (ABP) for Sovereign Mail, for Gmail™ (gmail.google.tool.sovereignweb.site). It says which agents may work on this site, what they may change, which branches they may push to, what needs the owner's yes, and what the pipeline checks before anything is published. Anything not listed here is not allowed. The plain-English explanation is at /policy/.",
   "version": 1,
   "site": "gmail.google.tool.sovereignweb.site",
   "repository": "SovereignWebsite/Site__Tool__Google__Gmail",
