@@ -1,5 +1,5 @@
 // gmail-session.mjs: the Gmail tool's sign-in and Gmail calls, on the Google cell's shared library G17
-// (vendored v0.5.0 in ./vendor/g17/, byte-identical to Site__Tool__Google__Appdata's release; G28).
+// (vendored v0.7.0 in ./vendor/g17/, byte-identical to Site__Tool__Google__Appdata's release; G28).
 // This file only configures G17 for this site; the token handling lives in G17's token.mjs, reviewed and attested:
 // - the access token stays in memory only (a reload signs out), and goes only to gmail.googleapis.com over https;
 // - one scope per feature, asked for from a user action, with include_granted_scopes off; a token wider or narrower
@@ -8,7 +8,7 @@
 //   by default only riskmandate.ai accounts (domain mode); with domain: null in site/app/config.js, any Google account
 //   whose email Google has verified (G17 v0.5.0 account: 'verified'), for an External client or a fork.
 // Gmail calls go through s.gmail (G17 createGmail), which checks the permission each call needs before any request.
-import { createSession as g17Session, createGmail, messageText, GMAIL_SCOPES, GMAIL_HOSTS, SIGN_IN_SCOPES, GoogleApiError, VERSION } from './vendor/g17/v0.5.0/index.mjs';
+import { createSession as g17Session, createGmail, messageText, GMAIL_SCOPES, GMAIL_HOSTS, SIGN_IN_SCOPES, GoogleApiError, VERSION } from './vendor/g17/v0.7.0/index.mjs';
 
 export const G17_VERSION = VERSION;
 export const DOMAIN = 'riskmandate.ai';

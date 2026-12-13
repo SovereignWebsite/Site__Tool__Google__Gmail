@@ -1,17 +1,17 @@
-// G28: the vendored G17 v0.5.0 is the released folder byte for byte. Run: node tests/g17-vendor.test.mjs
-// The manifest is pinned here by its sha256 (from Site__Tool__Google__Appdata site/api/v0/v0.5/v0.5.0/manifest.json),
+// G28: the vendored G17 v0.7.0 is the released folder byte for byte. Run: node tests/g17-vendor.test.mjs
+// The manifest is pinned here by its sha256 (from Site__Tool__Google__Appdata site/api/v0/v0.7/v0.7.0/manifest.json),
 // and every file must match the manifest's sha256, size and SRI. A changed or extra file fails.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-const DIR = fileURLToPath(new URL('../site/app/vendor/g17/v0.5.0/', import.meta.url));
-const MANIFEST_SHA256 = '3461f9a50f653bccaba9feef76a64498f5c44855ee24890a4ce403b6328e9e19';
+const DIR = fileURLToPath(new URL('../site/app/vendor/g17/v0.7.0/', import.meta.url));
+const MANIFEST_SHA256 = '73068da2355a8d8003c0af7fe52f6eb15d0000b595734f079cf64588dc2dfc22';
 const raw = readFileSync(join(DIR, 'manifest.json'));
 assert.equal(createHash('sha256').update(raw).digest('hex'), MANIFEST_SHA256, 'manifest.json is the pinned one');
 const m = JSON.parse(raw);
-assert.equal(m.version, 'v0.5.0');
+assert.equal(m.version, 'v0.7.0');
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
 const onDisk = walk(DIR).map((f) => relative(DIR, f)).filter((p) => p !== 'manifest.json').sort();
 assert.deepEqual(onDisk, m.files.map((f) => f.path).sort(), 'the same files as the manifest, no more');

@@ -1,7 +1,7 @@
 // G28 provides the tool's only sign-in, Gmail API and MIME implementation.
 // The mailbox never grants access or sends a message automatically.
 import { createSession, messageText, SessionError } from '../gmail-session.mjs';
-import { USERINFO_URL } from '../vendor/g17/v0.5.0/index.mjs';
+import { USERINFO_URL } from '../vendor/g17/v0.7.0/index.mjs';
 
 export const MAX_BODY_BYTES = 24000;
 export const MAX_SUBJECT_BYTES = 240;
