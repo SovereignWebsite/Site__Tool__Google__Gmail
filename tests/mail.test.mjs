@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMailbox, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
-import { createGmail } from '../site/app/vendor/g17/v0.7.0/index.mjs';
+import { createGmail } from '../site/app/vendor/g17/v0.8.0/index.mjs';
 import { SCOPES, SIGN_IN_SCOPES } from '../site/app/gmail-session.mjs';
 
 const encode = (data) => Buffer.from(data).toString('base64url');
