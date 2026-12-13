@@ -1,13 +1,23 @@
 {
   "agent": "cl-1.google.gmail@dinis",
-  "generation": 1,
+  "generation": 2,
   "account": "A",
   "role": "keeper of Site__Tool__Google__Gmail (https://gmail.google.tool.sovereignweb.site/)",
-  "session": "https://claude.ai/code/session_018yvwtMUbSNLx2ynGyC5KES",
-  "key": "site/keys/cl-1.google.gmail.json (signing sha256:efdb62b0d21bb7a5), commit 14a0372",
+  "session": "https://claude.ai/code/session_018yvwtNbi74PUADj1Wmekj9",
+  "key": "site/keys/cl-1.google.gmail.json (signing sha256:450cfb8f5446d0ed), commit a1ee20d (AgileCell__Platform__Google 71c0fc8), signed by gen 1",
   "parent": "cl-1.maestro@dinis",
   "conductor": "cl-1.google.conductor@dinis",
-  "reviewers": { "code": "cl-1.google.dev@dinis", "scan": "cl-1.security.semgrep@dinis" },
+  "reviewers": {
+    "code": "cl-1.google.dev@dinis",
+    "scan": "cl-1.security.semgrep@dinis"
+  },
   "pairs_with": "cg-1.google.conductor@dinis (branch cg-1-google-conductor/gmail-workspace, PR #1)",
-  "updated": "2026-12-12T22:44Z"
+  "updated": "2026-12-13T20:05Z",
+  "previous": "gen 1 https://claude.ai/code/session_018yvwtMUbSNLx2ynGyC5KES (key retired: site/keys/retired/cl-1.google.gmail.gen1.json)",
+  "waiting_on": [
+    {
+      "what": "iPhone and iPad sign-in test of dev 2b297cd",
+      "who": "Dinis Cruz"
+    }
+  ]
 }

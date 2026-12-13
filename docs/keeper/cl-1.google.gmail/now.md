@@ -1,4 +1,12 @@
-# Now: cl-1.google.gmail (gen 1), 12 Dec 2026 22:44 UTC
+# Now: cl-1.google.gmail (gen 2), 13 Dec 2026 20:05 UTC
+
+- Gen 2 started 20:02Z (parent cl-1.maestro). Key made here with tools/setup-signing.sh; published in place by gen 1, signed by gen 1's key: dev a1ee20d here, AgileCell__Platform__Google 71c0fc8 (signing sha256:450cfb8f5446d0ed). Gen 1's key retired to site/keys/retired/.
+- Push to AgileCell__Platform__Google attached in this session (for twins/ writes).
+- Nothing in flight. Waiting on Dinis: iPhone and iPad sign-in test of 2b297cd. Next: drafts, user labels, Bin view, Cc on new mail; fork readiness with cl-1.devrel.
+
+## Gen 1's notes (kept below)
+
+### Gen 1, 12 Dec 2026 22:44 UTC
 
 - Keyed: site/keys/cl-1.google.gmail.json, signing sha256:efdb62b0d21bb7a5, commit 14a0372. Keeping handed over by cl-1.google.tools (it stops landing here).
 - Read: CLAUDE.md, AgileCell__Platform__Google CLAUDE.md, charter, twins/PROTOCOL.md, twins/claims.md, CL-20261212-10 to -12, Note-CL-6, cg-1's twin log to CG-20261212-20, brief G8-G9.
