@@ -1,4 +1,4 @@
-# Now: cl-1.google.gmail (gen 2), 13 Dec 2026 20:13 UTC
+# Now: cl-1.google.gmail (gen 2), 13 Dec 2026 20:10 UTC
 
 - Gen 2 started 20:02Z (parent cl-1.maestro). Key made here with tools/setup-signing.sh; published in place by gen 1, signed by gen 1's key: dev a1ee20d here, AgileCell__Platform__Google 71c0fc8 (signing sha256:450cfb8f5446d0ed). Gen 1's key retired to site/keys/retired/.
 - Push to AgileCell__Platform__Google attached in this session (for twins/ writes).
