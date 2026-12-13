@@ -250,7 +250,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     const labels = await s.box.labels();
     check(s);
     s.labels = [inbox, { label: 'STARRED', name: 'Starred' }, { label: 'SENT', name: 'Sent' },
-      { label: 'UNREAD', name: 'Unread' }, { label: '', name: 'All mail' },
+      { label: 'UNREAD', name: 'Unread' }, { label: '', name: 'All mail' }, { label: 'TRASH', name: 'Bin' },
       ...labels.filter((l) => l.type === 'user').map((l) => ({ label: l.id, name: l.name }))];
     await list(s, inbox);
   }
@@ -389,7 +389,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('toggle-read', s.flags.has('UNREAD') ? 'Mark read' : 'Mark unread');
     set('toggle-star', s.flags.has('STARRED') ? 'Unstar' : 'Star');
     $('archive').disabled = !s.flags.has('INBOX') || s.flags.has('TRASH');
-    $('bin').disabled = s.flags.has('TRASH');
+    set('bin', s.flags.has('TRASH') ? 'Restore from Bin' : 'Move to Bin');
   }
   function plan(s, id) {
     const flag = (label, on, off) => s.flags.has(label)
@@ -398,11 +398,13 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     if (id === 'toggle-read') return flag('UNREAD', ['mark as unread', 'Marked as unread.'], ['mark as read', 'Marked as read.']);
     if (id === 'toggle-star') return flag('STARRED', ['star', 'Starred.'], ['unstar', 'Star removed.']);
     if (id === 'archive') return { verb: 'archive', done: 'Archived.', change: { remove: ['INBOX'] }, undo: 'archive' };
+    if (s.flags.has('TRASH')) return { verb: 'restore from the Bin', done: 'Restored from the Bin.', restore: true, undo: 'restore' };
     return { verb: 'move to the Bin', done: 'Moved to the Bin.', undo: 'bin' };
   }
   async function apply(s, step) {
     const message = s.open;
     if (step.change) await s.box.setLabels(message, step.change);
+    else if (step.restore) await s.box.untrash(message);
     else await s.box.trash(message);
     check(s);
     if (step.undo) {
@@ -453,12 +455,13 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     if (!undo) return;
     if (s.demo) await grant(s, 'modify');
     if (undo.kind === 'bin') await s.box.untrash(undo.message);
+    else if (undo.kind === 'restore') await s.box.trash(undo.message);
     else await s.box.setLabels(undo.message, { add: ['INBOX'] });
     check(s);
     s.undo = null;
     set('undo-note');
     await list(s, { ...s.view, pages: [null] });
-    print(undo.kind === 'bin' ? 'Restored from the Bin.' : 'Moved back to the Inbox.');
+    print({ bin: 'Restored from the Bin.', restore: 'Moved back to the Bin.' }[undo.kind] || 'Moved back to the Inbox.');
   }, 'Undoing…');
 
   function compose(s, type) {
