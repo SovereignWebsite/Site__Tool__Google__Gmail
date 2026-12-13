@@ -698,3 +698,126 @@ test('a refusal that is not a blocked window shows the message and no Continue b
   assert.equal($('retry-row').hidden, true);
   assert.match($('status').textContent, /cancelled/);
 });
+
+test('sample drafts: save, close, reopen from Drafts, edit, review and send', async () => {
+  const { $, click, folder, visible } = render({}, { live() { assert.fail('unexpected Google client'); } });
+  await click('sample');
+  await click('compose');
+  assert.ok(!$('save-draft').hidden);
+  $('to').value = 'maya@garden.example.org';
+  $('new-cc').value = 'Lou <lou@garden.example.org>';
+  $('topic').value = 'Bulb order';
+  $('text').value = 'Tulips and crocus.';
+  await click('save-draft');
+  assert.equal($('status').className, 'error');
+  $('new-cc').value = 'lou@garden.example.org';
+  await click('save-draft');
+  assert.equal($('status').textContent, 'Draft saved. You can find it in Drafts.');
+  $('text').value = 'Tulips, crocus and alliums.';
+  await click('save-draft');
+  await click('discard');
+  assert.equal($('status').textContent, 'Closed. The saved draft stays in Drafts.');
+  await folder('Drafts');
+  assert.equal($('messages').children.filter((el) => el.tagName === 'BUTTON').length, 1);
+  await $('messages').children[0].click();
+  assert.ok(!$('edit-draft').hidden);
+  await click('edit-draft');
+  visible('editor');
+  assert.equal($('to').value, 'maya@garden.example.org');
+  assert.equal($('new-cc').value, 'lou@garden.example.org');
+  assert.equal($('topic').value, 'Bulb order');
+  assert.equal($('text').value, 'Tulips, crocus and alliums.');
+  $('text').value += ' Order by Friday.';
+  await click('review');
+  assert.deepEqual($('review-cc').children.map((li) => li.textContent), ['lou@garden.example.org']);
+  await click('send');
+  visible('browse');
+  assert.doesNotMatch($('messages').textContent, /Bulb order/);
+  await folder('Sent');
+  await $('messages').children[0].click();
+  assert.ok($('edit-draft').hidden);
+  assert.equal($('subject').textContent, 'Bulb order');
+  assert.match($('body').textContent, /alliums\. Order by Friday\./);
+  await click('reply');
+  assert.ok($('save-draft').hidden);
+});
+
+const plainPart = (text) => ({ mimeType: 'text/plain', body: { data: btoa(text) } });
+const draftCases = [
+  ['a reply drafted elsewhere', [{ name: 'To', value: 'bo@example.org' }, { name: 'References', value: '<id0@example.org>' }], plainPart('Hi'), /This draft is a reply/],
+  ['a draft written in Gmail (HTML)', [{ name: 'To', value: 'bo@example.org' }],
+    { mimeType: 'multipart/alternative', parts: [plainPart('Hi'), { mimeType: 'text/html', body: { data: btoa('<b>Hi</b>') } }] }, /formatting/],
+  ['a draft with an attachment', [{ name: 'To', value: 'bo@example.org' }],
+    { mimeType: 'multipart/mixed', parts: [plainPart('Hi'), { mimeType: 'application/pdf', filename: 'plan.pdf', body: { attachmentId: 'att1', size: 9 } }] }, /attachment/],
+  ['a draft to several people', [{ name: 'To', value: 'bo@example.org, cy@example.org' }], plainPart('Hi'), /more than one To/],
+  ['a plain draft', [{ name: 'To', value: 'Bo <bo@example.org>' }, { name: 'Cc', value: 'cy@example.org' }], plainPart('Hi there'), null],
+];
+for (const [name, extra, payload, refusal] of draftCases) {
+  test(`live drafts: Save draft warns before asking for modify; Edit draft on ${name}`, async () => {
+    const requests = [];
+    const posts = [];
+    const headers = [{ name: 'From', value: 'test@riskmandate.ai' }, { name: 'Subject', value: 'Plan' }, ...extra];
+    const env = {
+      gis: {
+        initTokenClient(opts) {
+          requests.push(opts);
+          return { requestAccessToken: () => opts.callback({ scope: opts.scope, access_token: 'demo', expires_in: 3600 }) };
+        },
+        revoke(_, done) { done(); },
+      },
+      async fetch(url, init = {}) {
+        if (url.includes('userinfo')) return Response.json({ email: 'test@riskmandate.ai', email_verified: true, hd: 'riskmandate.ai' });
+        if (init.method === 'POST' || init.method === 'PUT') {
+          posts.push({ path: new URL(url).pathname.split('/').slice(-2).join('/'), method: init.method });
+          return Response.json({ id: 'd1', message: { id: 'm1', threadId: 'm1' } });
+        }
+        if (url.endsWith('/labels')) return Response.json({ labels: [] });
+        if (url.includes('/messages?')) return Response.json({ messages: [{ id: 'id1', threadId: 'thread' }] });
+        if (url.includes('/drafts?')) return Response.json({ drafts: [{ id: 'd1', message: { id: 'id1' } }] });
+        const message = { id: 'id1', threadId: 'thread', labelIds: ['DRAFT'], payload: { headers, ...payload } };
+        if (url.includes('/drafts/d1')) return Response.json({ id: 'd1', message });
+        return Response.json(message);
+      },
+    };
+    const { $, click, folder, visible } = render({ clientId }, { prepare() {}, live: (opts) => createMailbox({ ...opts, env }) });
+    await click('prepare');
+    await click('signin');
+    await click('list');
+    await click('compose');
+    $('to').value = 'bo@example.org';
+    $('topic').value = 'Plan';
+    $('text').value = 'Draft text';
+    const asked = requests.length;
+    await click('save-draft');
+    visible('draft-allow');
+    assert.ok($('draft-allow-title').focused);
+    assert.equal(requests.length, asked);
+    await click('cancel-draft');
+    assert.ok($('draft-allow').hidden);
+    assert.equal($('status').textContent, 'The draft was not saved.');
+    await click('save-draft');
+    await click('allow-draft');
+    assert.match(requests.at(-1).scope, /gmail.modify/);
+    assert.deepEqual(posts, [{ path: 'me/drafts', method: 'POST' }]);
+    assert.equal($('status').textContent, 'Draft saved. You can find it in Drafts.');
+    await click('discard');
+    await folder('Drafts');
+    await $('messages').children[0].click();
+    assert.ok(!$('edit-draft').hidden);
+    await click('edit-draft');
+    if (refusal) {
+      assert.match($('status').textContent, refusal);
+      assert.match($('status').textContent, /Edit it in Gmail/);
+      visible('reader');
+      assert.equal(posts.length, 1);
+      return;
+    }
+    visible('editor');
+    assert.equal($('to').value, 'bo@example.org');
+    assert.equal($('new-cc').value, 'cy@example.org');
+    assert.equal($('text').value, 'Hi there');
+    await click('review');
+    await click('send');
+    assert.deepEqual(posts.slice(1), [{ path: 'drafts/d1', method: 'PUT' }, { path: 'drafts/send', method: 'POST' }]);
+  });
+}

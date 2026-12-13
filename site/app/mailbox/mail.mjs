@@ -120,6 +120,28 @@ export function replyAllFields(original, me = '') {
 
 // Only Gmail's own system labels this page uses, or a user label id from labels().
 const LABEL = /^(?:INBOX|UNREAD|STARRED|IMPORTANT|SPAM|Label_[A-Za-z0-9_-]{1,64})$/;
+// The plain addresses of a To or Cc header, for a draft opened to edit; null when any cannot be read as one.
+export function draftAddresses(header) {
+  try { return splitList(header).map(plainAddress); }
+  catch { return null; }
+}
+
+// A draft opened to edit: only one this page can rewrite without losing anything. Plain text only (no HTML
+// part, so not one written in Gmail), no attachment, not a reply, one To address, readable Cc. Else: edit it in Gmail.
+export function draftFields({ headers = {}, payload } = {}) {
+  const inGmail = (why) => { throw new Error(why + ' Edit it in Gmail so nothing is lost.'); };
+  if (headers.references || headers['in-reply-to']) inGmail('This draft is a reply.');
+  (function walk(p, depth) {
+    if (!p || depth > 30) inGmail('This draft has content this page cannot read.');
+    if (p.filename || p.body?.attachmentId) inGmail('This draft has an attachment.');
+    if (Array.isArray(p.parts)) return p.parts.forEach((c) => walk(c, depth + 1));
+    if (!/^text\/plain$/i.test(p.mimeType || '')) inGmail('This draft has formatting this page cannot keep.');
+  })(payload, 0);
+  const to = draftAddresses(headers.to), cc = headers.cc ? draftAddresses(headers.cc) : [];
+  if (to?.length !== 1 || !cc) inGmail('This draft has more than one To address, or an address this page cannot check.');
+  return { to: to[0], cc, subject: headers.subject || '', text: messageText({ payload }).text };
+}
+
 export function labelChange(add, remove) {
   const ok = (list) => Array.isArray(list) && list.length <= 10 && list.every((l) => typeof l === 'string' && LABEL.test(l));
   if (!ok(add) || !ok(remove) || add.some((l) => remove.includes(l)) || !add.length && !remove.length) {
@@ -312,6 +334,37 @@ export function createMailbox({ clientId, domain, remember = false, env = {} } =
     setLabels: (message, { add = [], remove = [] } = {}) => change(message, (id) => session.gmail.modifyLabels(id, labelChange(add, remove))),
     trash: (message) => change(message, (id) => session.gmail.trash(id)),
     untrash: (message) => change(message, (id) => session.gmail.untrash(id)),
+    // Drafts (G17 v0.8.0, gmail.modify): a new message or a forward, checked as a send is. Replies are not saved.
+    async saveDraft(fields, draftId) {
+      const start = generation;
+      requireCurrent(start);
+      if (!session.has('modify')) throw new Error('Allow mailbox changes first.');
+      const draft = validateDraft(fields);
+      const result = draftId ? await session.gmail.updateDraft(draftId, draft) : await session.gmail.createDraft(draft);
+      requireCurrent(start);
+      return { id: result.id };
+    },
+    // A message opened from Drafts in this sign-in -> { id, to, cc, subject, text } from the draft as Gmail holds it
+    // now (at most 1,000 drafts are looked through), or an error when editing here would lose something (draftFields).
+    findDraft: (message) => change(message, async (id) => {
+      let page;
+      for (let i = 0; i < 10; i++) {
+        const { drafts, next } = await session.gmail.listDrafts({ max: 100, page });
+        const hit = drafts.find((d) => d.messageId === id);
+        if (hit) return { id: hit.id, ...draftFields((await session.gmail.getDraft(hit.id)).message) };
+        if (!(page = next)) break;
+      }
+      throw new Error('This draft was not found. It may have been sent or deleted.');
+    }),
+    // Sends exactly what was reviewed: the draft is replaced by it first, then sent.
+    sendDraft: (draftId, reviewed) => deliver(async () => {
+      const start = generation;
+      if (!session.has('modify')) throw new Error('Allow mailbox changes first.');
+      const draft = validateDraft(reviewed);
+      await session.gmail.updateDraft(draftId, draft);
+      requireCurrent(start);
+      return session.gmail.sendDraft(draftId);
+    }),
     reply: (original, text) => deliver(() => {
       if (owners.get(original) !== generation) throw new Error('Reopen the message in this account before replying.');
       const target = replyTarget(original);

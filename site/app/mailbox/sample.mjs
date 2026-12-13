@@ -58,6 +58,8 @@ function matches(message, terms) {
 export function createSample() {
   let messages = [];
   let originals = new WeakMap();
+  let serial = 0;
+  const drafts = new Map(); // draft id -> message id
   const grants = new Set();
   const email = () => messages.length ? me : '';
   const has = (name) => grants.has(name);
@@ -92,7 +94,7 @@ export function createSample() {
   function save(draft, original, cc = []) {
     const { to, subject, text, cc: typed = [] } = validateDraft(draft);
     if (!cc.length) cc = typed;
-    const id = `sample-${messages.length + 1}`;
+    const id = `sample-${++serial}`;
     const threadId = original?.threadId ?? id;
     const headers = { from: me, to, subject, date: new Date().toUTCString(), 'message-id': `<${id}@mailbox.example.org>` };
     if (cc.length) headers.cc = cc.join(', ');
@@ -107,6 +109,7 @@ export function createSample() {
     isSignedIn: () => Boolean(email()),
     async signIn() {
       if (!email()) messages = examples();
+      serial = Math.max(serial, messages.length);
       grants.clear();
       originals = new WeakMap();
       return { email: me };
@@ -120,6 +123,7 @@ export function createSample() {
     async signOut() {
       messages = [];
       originals = new WeakMap();
+      drafts.clear();
       grants.clear();
     },
     async labels() {
@@ -175,5 +179,41 @@ export function createSample() {
     },
     async trash(message) { return bin(message, true); },
     async untrash(message) { return bin(message, false); },
+    // Drafts, simulated: kept on this page only, in Drafts, until sent.
+    async saveDraft(fields, draftId) {
+      need('modify');
+      const { to, subject, text, cc = [] } = validateDraft(fields);
+      const headers = { from: me, to, subject, date: new Date().toUTCString() };
+      if (cc.length) headers.cc = cc.join(', ');
+      if (draftId) {
+        const message = messages.find((m) => m.id === drafts.get(draftId));
+        if (!message) throw new Error('This draft was not found. It may have been sent or deleted.');
+        Object.assign(message, { headers, text });
+        return { id: draftId };
+      }
+      const id = `sample-${++serial}`;
+      messages.unshift({ id, threadId: id, headers, text, labelIds: ['DRAFT'] });
+      drafts.set('draft-' + id, id);
+      return { id: 'draft-' + id };
+    },
+    async findDraft(message) {
+      need('modify');
+      const original = mine(message);
+      for (const [draftId, id] of drafts) {
+        if (id !== original.id) continue;
+        const { to, cc, subject } = original.headers;
+        return { id: draftId, to, cc: cc ? cc.split(', ') : [], subject, text: original.text };
+      }
+      throw new Error('This draft was not found. It may have been sent or deleted.');
+    },
+    async sendDraft(draftId, reviewed) {
+      need('modify');
+      const index = messages.findIndex((m) => m.id === drafts.get(draftId));
+      if (index < 0) throw new Error('This draft was not found. It may have been sent or deleted.');
+      const sent = save(reviewed);
+      messages.splice(messages.findIndex((m) => m.id === drafts.get(draftId)), 1);
+      drafts.delete(draftId);
+      return sent;
+    },
   };
 }

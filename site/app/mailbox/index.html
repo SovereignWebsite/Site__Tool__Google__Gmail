@@ -119,6 +119,7 @@
         <button id="toggle-star" type="button">Star</button>
         <button id="archive" type="button">Archive</button>
         <button id="bin" type="button">Move to Bin</button>
+        <button id="edit-draft" type="button" hidden>Edit draft</button>
       </div>
       <section id="changes" class="notice" aria-labelledby="changes-title" hidden>
         <h3 id="changes-title" tabindex="-1">Allow changes to your mailbox?</h3>
@@ -153,8 +154,17 @@
       <label class="field"><span>Message · plain text</span><textarea id="text" autocomplete="off" spellcheck="false" dir="auto"></textarea></label>
       <div class="tools">
         <button id="review" type="button" class="primary">Review message</button>
+        <button id="save-draft" type="button">Save draft</button>
         <button id="discard" type="button">Discard</button>
       </div>
+      <section id="draft-allow" class="notice" aria-labelledby="draft-allow-title" hidden>
+        <h3 id="draft-allow-title" tabindex="-1">Allow changes to your mailbox?</h3>
+        <p>Saving a draft needs permission to change your mailbox. Allowing changes lets this page read your whole mailbox, send mail as you, and change labels, read state, archive, Bin and drafts. Nothing changes until you press a button.</p>
+        <div class="tools">
+          <button id="allow-draft" type="button" class="primary">Allow changes and save draft</button>
+          <button id="cancel-draft" type="button">Cancel</button>
+        </div>
+      </section>
     </section>
     <section id="preview" class="panel narrow" hidden>
       <h2 id="review-title" tabindex="-1">Review message</h2>
