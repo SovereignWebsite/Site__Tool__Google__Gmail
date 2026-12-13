@@ -1,5 +1,5 @@
 // One page owns the entire session. Changing client or account requires signing out.
-import { createMailbox, draftAddresses, parseCc, replyAllFields, replyFields, validateDraft } from './mail.mjs';
+import { createMailbox, parseCc, replyAllFields, replyFields, validateDraft } from './mail.mjs';
 import { createSample } from './sample.mjs';
 
 function loadIdentity(doc) {
@@ -398,11 +398,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
       : { verb: on[0], done: on[1], change: { add: [label] } };
     if (id === 'toggle-read') return flag('UNREAD', ['mark as unread', 'Marked as unread.'], ['mark as read', 'Marked as read.']);
     if (id === 'toggle-star') return flag('STARRED', ['star', 'Starred.'], ['unstar', 'Star removed.']);
-    if (id === 'edit-draft') {
-      // A reply drafted elsewhere keeps its conversation only in Gmail: this page saves new messages, not replies.
-      if (s.open.headers.references) throw new Error('This draft is a reply. Edit it in Gmail so it stays in its conversation.');
-      return { verb: 'edit this draft', edit: true };
-    }
+    if (id === 'edit-draft') return { verb: 'edit this draft', edit: true };
     if (id === 'archive') return { verb: 'archive', done: 'Archived.', change: { remove: ['INBOX'] }, undo: 'archive' };
     if (s.flags.has('TRASH')) return { verb: 'restore from the Bin', done: 'Restored from the Bin.', restore: true, undo: 'restore' };
     return { verb: 'move to the Bin', done: 'Moved to the Bin.', undo: 'bin' };
@@ -410,15 +406,15 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   async function apply(s, step) {
     const message = s.open;
     if (step.edit) {
-      const draftId = await s.box.findDraft(message);
+      // Only a plain-text draft this page can rewrite whole; findDraft refuses any other (edit it in Gmail).
+      const found = await s.box.findDraft(message);
       check(s);
       compose(s, 'Edit draft');
-      s.draftId = draftId;
-      const to = draftAddresses(message.headers.to), cc = draftAddresses(message.headers.cc);
-      $('to').value = to?.length === 1 ? to[0] : message.headers.to || '';
-      $('new-cc').value = cc ? cc.join(', ') : message.headers.cc || '';
-      $('topic').value = message.headers.subject || '';
-      $('text').value = message.text || '';
+      s.draftId = found.id;
+      $('to').value = found.to;
+      $('new-cc').value = found.cc.join(', ');
+      $('topic').value = found.subject;
+      $('text').value = found.text;
       return print();
     }
     if (step.change) await s.box.setLabels(message, step.change);

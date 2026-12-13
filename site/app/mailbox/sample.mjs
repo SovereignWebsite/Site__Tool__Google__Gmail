@@ -199,7 +199,11 @@ export function createSample() {
     async findDraft(message) {
       need('modify');
       const original = mine(message);
-      for (const [draftId, id] of drafts) if (id === original.id) return draftId;
+      for (const [draftId, id] of drafts) {
+        if (id !== original.id) continue;
+        const { to, cc, subject } = original.headers;
+        return { id: draftId, to, cc: cc ? cc.split(', ') : [], subject, text: original.text };
+      }
       throw new Error('This draft was not found. It may have been sent or deleted.');
     },
     async sendDraft(draftId, reviewed) {

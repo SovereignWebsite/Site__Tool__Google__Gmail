@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createMailbox, parseCc, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
+import { createMailbox, draftFields, parseCc, replyAllFields, replyFields, validateDraft, MAX_RECIPIENTS } from '../site/app/mailbox/mail.mjs';
 import { createGmail } from '../site/app/vendor/g17/v0.8.0/index.mjs';
 import { SCOPES, SIGN_IN_SCOPES } from '../site/app/gmail-session.mjs';
 
@@ -433,6 +433,10 @@ test('drafts: saved, found and sent as reviewed, only with modify and only in th
     if (url.pathname.endsWith('/drafts') && options.method === 'POST') return json({ id: 'd1', message: { id: 'm1', threadId: 'm1' } });
     if (url.pathname.endsWith('/drafts/d1') && options.method === 'PUT') return json({ id: 'd1', message: { id: 'm2', threadId: 'm1' } });
     if (url.pathname.endsWith('/drafts/send')) return json({ id: 'm3', threadId: 'm1' });
+    if (url.pathname.endsWith('/drafts/d1')) {
+      return json({ id: 'd1', message: { id: 'a', payload: { mimeType: 'text/plain', body: { data: encode('Second go') },
+        headers: [{ name: 'To', value: 'One <one@example.test>' }, { name: 'Cc', value: 'two@example.test' }, { name: 'Subject', value: 'Plan' }] } } });
+    }
     if (url.pathname.endsWith('/drafts')) {
       return url.searchParams.get('pageToken') ? json({ drafts: [{ id: 'd1', message: { id: 'a' } }] })
         : json({ drafts: [{ id: 'd0', message: { id: 'zz' } }], nextPageToken: 'p2' });
@@ -448,7 +452,7 @@ test('drafts: saved, found and sent as reviewed, only with modify and only in th
   assert.deepEqual(await mailbox.saveDraft(draft), { id: 'd1' });
   assert.deepEqual(await mailbox.saveDraft({ ...draft, text: 'Second go' }, 'd1'), { id: 'd1' });
   const opened = (await mailbox.list()).messages[0];
-  assert.equal(await mailbox.findDraft(opened), 'd1');
+  assert.deepEqual(await mailbox.findDraft(opened), { id: 'd1', to: 'one@example.test', cc: ['two@example.test'], subject: 'Plan', text: 'Second go' });
   await mailbox.sendDraft('d1', { ...draft, text: 'Final' });
   const writes = calls.filter(({ options }) => options.method === 'POST' || options.method === 'PUT');
   assert.deepEqual(writes.map(({ url, options }) => options.method + ' ' + url.pathname.split('/me/')[1]),
@@ -461,4 +465,24 @@ test('drafts: saved, found and sent as reviewed, only with modify and only in th
   await mailbox.signIn();
   await mailbox.grant('modify');
   await assert.rejects(mailbox.findDraft(opened), /Reopen the message/);
+});
+
+test('drafts: only a plain-text draft with one To, no attachment and not a reply is edited here', () => {
+  const plain = (data = 'Hi') => ({ mimeType: 'text/plain', body: { data: encode(data) } });
+  const headers = { to: 'Bo <bo@example.test>', subject: 'Plan' };
+  assert.deepEqual(draftFields({ headers, payload: plain() }), { to: 'bo@example.test', cc: [], subject: 'Plan', text: 'Hi' });
+  assert.deepEqual(draftFields({ headers: { ...headers, cc: 'a@example.test, "C, D" <c@example.test>' }, payload: { mimeType: 'multipart/mixed', parts: [plain()] } }).cc,
+    ['a@example.test', 'c@example.test']);
+  const refused = [
+    [{ headers: { ...headers, references: '<x@example.test>' }, payload: plain() }, /is a reply/],
+    [{ headers: { ...headers, 'in-reply-to': '<x@example.test>' }, payload: plain() }, /is a reply/],
+    [{ headers, payload: { mimeType: 'multipart/alternative', parts: [plain(), { mimeType: 'text/html', body: { data: encode('<b>Hi</b>') } }] } }, /formatting/],
+    [{ headers, payload: { mimeType: 'text/html', body: { data: encode('<b>Hi</b>') } } }, /formatting/],
+    [{ headers, payload: { mimeType: 'multipart/mixed', parts: [plain(), { mimeType: 'application/pdf', filename: 'a.pdf', body: { attachmentId: 'x' } }] } }, /attachment/],
+    [{ headers: { ...headers, to: 'a@example.test, b@example.test' }, payload: plain() }, /more than one To/],
+    [{ headers: { ...headers, to: '' }, payload: plain() }, /more than one To/],
+    [{ headers: { ...headers, cc: 'not an address' }, payload: plain() }, /cannot check/],
+    [{ headers }, /cannot read/],
+  ];
+  for (const [draft, why] of refused) assert.throws(() => draftFields(draft), (e) => why.test(e.message) && /Edit it in Gmail/.test(e.message));
 });

@@ -126,6 +126,22 @@ export function draftAddresses(header) {
   catch { return null; }
 }
 
+// A draft opened to edit: only one this page can rewrite without losing anything. Plain text only (no HTML
+// part, so not one written in Gmail), no attachment, not a reply, one To address, readable Cc. Else: edit it in Gmail.
+export function draftFields({ headers = {}, payload } = {}) {
+  const inGmail = (why) => { throw new Error(why + ' Edit it in Gmail so nothing is lost.'); };
+  if (headers.references || headers['in-reply-to']) inGmail('This draft is a reply.');
+  (function walk(p, depth) {
+    if (!p || depth > 30) inGmail('This draft has content this page cannot read.');
+    if (p.filename || p.body?.attachmentId) inGmail('This draft has an attachment.');
+    if (Array.isArray(p.parts)) return p.parts.forEach((c) => walk(c, depth + 1));
+    if (!/^text\/plain$/i.test(p.mimeType || '')) inGmail('This draft has formatting this page cannot keep.');
+  })(payload, 0);
+  const to = draftAddresses(headers.to), cc = headers.cc ? draftAddresses(headers.cc) : [];
+  if (to?.length !== 1 || !cc) inGmail('This draft has more than one To address, or an address this page cannot check.');
+  return { to: to[0], cc, subject: headers.subject || '', text: messageText({ payload }).text };
+}
+
 export function labelChange(add, remove) {
   const ok = (list) => Array.isArray(list) && list.length <= 10 && list.every((l) => typeof l === 'string' && LABEL.test(l));
   if (!ok(add) || !ok(remove) || add.some((l) => remove.includes(l)) || !add.length && !remove.length) {
@@ -328,13 +344,14 @@ export function createMailbox({ clientId, domain, remember = false, env = {} } =
       requireCurrent(start);
       return { id: result.id };
     },
-    // The draft id of a message opened from Drafts in this sign-in (at most 1,000 drafts are looked through).
+    // A message opened from Drafts in this sign-in -> { id, to, cc, subject, text } from the draft as Gmail holds it
+    // now (at most 1,000 drafts are looked through), or an error when editing here would lose something (draftFields).
     findDraft: (message) => change(message, async (id) => {
       let page;
       for (let i = 0; i < 10; i++) {
         const { drafts, next } = await session.gmail.listDrafts({ max: 100, page });
         const hit = drafts.find((d) => d.messageId === id);
-        if (hit) return hit.id;
+        if (hit) return { id: hit.id, ...draftFields((await session.gmail.getDraft(hit.id)).message) };
         if (!(page = next)) break;
       }
       throw new Error('This draft was not found. It may have been sent or deleted.');
