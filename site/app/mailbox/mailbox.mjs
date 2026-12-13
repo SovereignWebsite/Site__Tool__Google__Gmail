@@ -1,5 +1,5 @@
 // One page owns the entire session. Changing client or account requires signing out.
-import { createMailbox, replyAllFields, replyFields, validateDraft } from './mail.mjs';
+import { createMailbox, parseCc, replyAllFields, replyFields, validateDraft } from './mail.mjs';
 import { createSample } from './sample.mjs';
 
 function loadIdentity(doc) {
@@ -83,7 +83,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     }
   }
   function clearComposer() {
-    for (const id of ['topic', 'to', 'text']) $(id).value = '';
+    for (const id of ['topic', 'to', 'text', 'new-cc']) $(id).value = '';
     for (const id of ['review-from', 'review-to', 'review-cc', 'review-subject', 'review-text', 'instructions', 'compose-cc']) set(id);
     $('review-cc-label').hidden = $('review-cc-list').hidden = $('compose-cc').hidden = true;
     $('send').hidden = true;
@@ -472,6 +472,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     s.all = type === 'Reply all';
     set('compose-cc', fields.cc?.length ? 'Cc · ' + fields.cc.join(', ') : '');
     $('compose-cc').hidden = !fields.cc?.length;
+    $('cc-field').hidden = replying;
     set('compose-title', type);
     $('topic').readOnly = $('to').readOnly = replying;
     $('to').value = fields.to;
@@ -513,8 +514,11 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   }
   bind('review', (s) => {
     const fields = s.all ? replyAllFields(s.reply, s.email) : s.reply ? replyFields(s.reply) : { to: $('to').value, subject: $('topic').value };
-    const cc = Object.freeze([...fields.cc || []]);
-    s.preview = Object.freeze({ ...validateDraft({ ...fields, text: $('text').value }), cc });
+    // Typed Cc only on a new message or a forward; Reply all keeps its own list, worked out from the original.
+    const typed = s.reply ? [] : parseCc($('new-cc').value);
+    const draft = validateDraft({ to: fields.to, subject: fields.subject, text: $('text').value, cc: typed });
+    const cc = Object.freeze([...(s.all ? fields.cc : draft.cc) || []]);
+    s.preview = Object.freeze({ ...draft, cc });
     set('review-from', s.email);
     set('review-to', s.preview.to);
     // Every address that will receive a reply all, one per line, as sent.
