@@ -425,3 +425,40 @@ test('remember keeps the email and permission names only, restores them at the n
   assert.equal(later.asks[0].scope, SIGN_IN_SCOPES.join(' '));
   assert.equal(later.asks[0].login_hint, undefined);
 });
+
+test('drafts: saved, found and sent as reviewed, only with modify and only in this sign-in', async () => {
+  const { mailbox, calls, state } = fake();
+  const api = state.api;
+  state.api = (url, options) => {
+    if (url.pathname.endsWith('/drafts') && options.method === 'POST') return json({ id: 'd1', message: { id: 'm1', threadId: 'm1' } });
+    if (url.pathname.endsWith('/drafts/d1') && options.method === 'PUT') return json({ id: 'd1', message: { id: 'm2', threadId: 'm1' } });
+    if (url.pathname.endsWith('/drafts/send')) return json({ id: 'm3', threadId: 'm1' });
+    if (url.pathname.endsWith('/drafts')) {
+      return url.searchParams.get('pageToken') ? json({ drafts: [{ id: 'd1', message: { id: 'a' } }] })
+        : json({ drafts: [{ id: 'd0', message: { id: 'zz' } }], nextPageToken: 'p2' });
+    }
+    return api(url, options);
+  };
+  const draft = { to: 'one@example.test', subject: 'Plan', text: 'First go', cc: ['two@example.test'] };
+  await mailbox.signIn();
+  await mailbox.grant('metadata');
+  await assert.rejects(mailbox.saveDraft(draft), /Allow mailbox changes/);
+  await mailbox.grant('modify');
+  await assert.rejects(mailbox.saveDraft({ ...draft, to: 'Two <two@example.test>' }), /display name/);
+  assert.deepEqual(await mailbox.saveDraft(draft), { id: 'd1' });
+  assert.deepEqual(await mailbox.saveDraft({ ...draft, text: 'Second go' }, 'd1'), { id: 'd1' });
+  const opened = (await mailbox.list()).messages[0];
+  assert.equal(await mailbox.findDraft(opened), 'd1');
+  await mailbox.sendDraft('d1', { ...draft, text: 'Final' });
+  const writes = calls.filter(({ options }) => options.method === 'POST' || options.method === 'PUT');
+  assert.deepEqual(writes.map(({ url, options }) => options.method + ' ' + url.pathname.split('/me/')[1]),
+    ['POST drafts', 'PUT drafts/d1', 'PUT drafts/d1', 'POST drafts/send']);
+  const raw = (i) => Buffer.from(JSON.parse(writes[i].options.body).message.raw, 'base64url').toString();
+  assert.ok(raw(0).startsWith('To: one@example.test\r\nCc: two@example.test\r\nSubject: Plan\r\n'));
+  assert.equal(Buffer.from(raw(2).split('\r\n\r\n')[1], 'base64').toString(), 'Final');
+  assert.deepEqual(JSON.parse(writes[3].options.body), { id: 'd1' });
+  await mailbox.signOut();
+  await mailbox.signIn();
+  await mailbox.grant('modify');
+  await assert.rejects(mailbox.findDraft(opened), /Reopen the message/);
+});

@@ -1,5 +1,5 @@
 // One page owns the entire session. Changing client or account requires signing out.
-import { createMailbox, parseCc, replyAllFields, replyFields, validateDraft } from './mail.mjs';
+import { createMailbox, draftAddresses, parseCc, replyAllFields, replyFields, validateDraft } from './mail.mjs';
 import { createSample } from './sample.mjs';
 
 function loadIdentity(doc) {
@@ -85,7 +85,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   function clearComposer() {
     for (const id of ['topic', 'to', 'text', 'new-cc']) $(id).value = '';
     for (const id of ['review-from', 'review-to', 'review-cc', 'review-subject', 'review-text', 'instructions', 'compose-cc']) set(id);
-    $('review-cc-label').hidden = $('review-cc-list').hidden = $('compose-cc').hidden = true;
+    $('review-cc-label').hidden = $('review-cc-list').hidden = $('compose-cc').hidden = $('draft-allow').hidden = true;
     $('send').hidden = true;
   }
   function collapseThread() {
@@ -249,7 +249,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     await grant(s, 'metadata');
     const labels = await s.box.labels();
     check(s);
-    s.labels = [inbox, { label: 'STARRED', name: 'Starred' }, { label: 'SENT', name: 'Sent' },
+    s.labels = [inbox, { label: 'STARRED', name: 'Starred' }, { label: 'SENT', name: 'Sent' }, { label: 'DRAFT', name: 'Drafts' },
       { label: 'UNREAD', name: 'Unread' }, { label: '', name: 'All mail' }, { label: 'TRASH', name: 'Bin' },
       ...labels.filter((l) => l.type === 'user').map((l) => ({ label: l.id, name: l.name }))];
     await list(s, inbox);
@@ -390,6 +390,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     set('toggle-star', s.flags.has('STARRED') ? 'Unstar' : 'Star');
     $('archive').disabled = !s.flags.has('INBOX') || s.flags.has('TRASH');
     set('bin', s.flags.has('TRASH') ? 'Restore from Bin' : 'Move to Bin');
+    $('edit-draft').hidden = !s.flags.has('DRAFT');
   }
   function plan(s, id) {
     const flag = (label, on, off) => s.flags.has(label)
@@ -397,12 +398,29 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
       : { verb: on[0], done: on[1], change: { add: [label] } };
     if (id === 'toggle-read') return flag('UNREAD', ['mark as unread', 'Marked as unread.'], ['mark as read', 'Marked as read.']);
     if (id === 'toggle-star') return flag('STARRED', ['star', 'Starred.'], ['unstar', 'Star removed.']);
+    if (id === 'edit-draft') {
+      // A reply drafted elsewhere keeps its conversation only in Gmail: this page saves new messages, not replies.
+      if (s.open.headers.references) throw new Error('This draft is a reply. Edit it in Gmail so it stays in its conversation.');
+      return { verb: 'edit this draft', edit: true };
+    }
     if (id === 'archive') return { verb: 'archive', done: 'Archived.', change: { remove: ['INBOX'] }, undo: 'archive' };
     if (s.flags.has('TRASH')) return { verb: 'restore from the Bin', done: 'Restored from the Bin.', restore: true, undo: 'restore' };
     return { verb: 'move to the Bin', done: 'Moved to the Bin.', undo: 'bin' };
   }
   async function apply(s, step) {
     const message = s.open;
+    if (step.edit) {
+      const draftId = await s.box.findDraft(message);
+      check(s);
+      compose(s, 'Edit draft');
+      s.draftId = draftId;
+      const to = draftAddresses(message.headers.to), cc = draftAddresses(message.headers.cc);
+      $('to').value = to?.length === 1 ? to[0] : message.headers.to || '';
+      $('new-cc').value = cc ? cc.join(', ') : message.headers.cc || '';
+      $('topic').value = message.headers.subject || '';
+      $('text').value = message.text || '';
+      return print();
+    }
     if (step.change) await s.box.setLabels(message, step.change);
     else if (step.restore) await s.box.untrash(message);
     else await s.box.trash(message);
@@ -437,7 +455,7 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     }
     await apply(s, step);
   }
-  for (const id of ['toggle-read', 'toggle-star', 'archive', 'bin']) bind(id, (s) => manage(s, id), 'Saving the change…');
+  for (const id of ['toggle-read', 'toggle-star', 'archive', 'bin', 'edit-draft']) bind(id, (s) => manage(s, id), 'Saving the change…');
   bind('allow-changes', async (s) => {
     const pending = s.pending;
     if (!pending || pending.message !== s.open || $('changes').hidden) return;
@@ -470,6 +488,8 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     const fields = type === 'Reply all' ? replyAllFields(original, s.email) : replying ? replyFields(original) : { to: '', subject: '' };
     s.reply = replying ? original : null;
     s.all = type === 'Reply all';
+    s.draftId = null;
+    $('save-draft').hidden = replying;
     set('compose-cc', fields.cc?.length ? 'Cc · ' + fields.cc.join(', ') : '');
     $('compose-cc').hidden = !fields.cc?.length;
     $('cc-field').hidden = replying;
@@ -490,12 +510,42 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
   bind('reply', (s) => compose(s, 'Reply'));
   bind('reply-all', (s) => compose(s, 'Reply all'));
   bind('forward', (s) => compose(s, 'Forward'));
+  // Drafts: a new message or a forward. Saving asks for gmail.modify from this button, after a warning.
+  async function saveDraft(s) {
+    const fields = { to: $('to').value, subject: $('topic').value, text: $('text').value, cc: parseCc($('new-cc').value) };
+    validateDraft(fields);
+    if (s.demo) await grant(s, 'modify');
+    if (!s.box.has('modify')) {
+      $('draft-allow').hidden = false;
+      pendingFocus = $('draft-allow-title');
+      return print();
+    }
+    const { id } = await s.box.saveDraft(fields, s.draftId);
+    check(s);
+    s.draftId = id;
+    print('Draft saved. You can find it in Drafts.');
+  }
+  bind('save-draft', saveDraft, 'Saving the draft…');
+  bind('allow-draft', async (s) => {
+    if ($('draft-allow').hidden || $('editor').hidden) return;
+    await grant(s, 'modify');
+    $('draft-allow').hidden = true;
+    await saveDraft(s);
+  }, 'Waiting for permission to change mail…');
+  bind('cancel-draft', () => {
+    $('draft-allow').hidden = true;
+    pendingFocus = $('save-draft');
+    print('The draft was not saved.');
+  });
   bind('discard', (s) => {
+    const kept = s.draftId;
+    s.draftId = null;
     clearComposer();
     s.reply = null;
     s.all = false;
     if (s.open) show('reader', 'subject');
     else show('browse', 'compose');
+    if (kept) print('Closed. The saved draft stays in Drafts.');
   });
 
   // A held modify also lets G17 send (the warning before it says so).
@@ -543,10 +593,12 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     check(s);
     if (!maySend(s)) throw new Error('Please review the message and allow sending.');
     const draft = s.preview;
+    const fromDrafts = Boolean(s.draftId) && s.view?.label === 'DRAFT';
     s.preview = null;
     $('send').hidden = true;
     try {
-      if (s.all) await s.box.replyAll(s.reply, draft.text, draft.cc);
+      if (s.draftId) await s.box.sendDraft(s.draftId, draft);
+      else if (s.all) await s.box.replyAll(s.reply, draft.text, draft.cc);
       else if (s.reply) await s.box.reply(s.reply, draft.text);
       else await s.box.send(draft);
     } catch (error) {
@@ -558,7 +610,9 @@ export function mount(doc, config, { live = createMailbox, sample = createSample
     clearComposer();
     s.reply = null;
     s.all = false;
+    s.draftId = null;
     back(s);
+    if (fromDrafts) await list(s, { ...s.view, pages: [null] });
     print(s.demo ? 'Simulated send complete. Choose Sent to view the copy.' : 'Message sent. Choose Sent to view the copy.');
   }, 'Sending…');
 

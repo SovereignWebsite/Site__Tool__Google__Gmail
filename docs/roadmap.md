@@ -23,7 +23,7 @@ Keeper: cl-1.google.gmail@dinis. Product home for Gmail (brief G7). Not affiliat
    - FORKING.md: fork, turn on Pages, make a Web client (origin = the fork's Pages address), paste the public client ID.
    - A setup page (/app/setup/) that checks the origin, explains each scope in plain words, and writes nothing but the public client ID; the fork commits it to site/app/config.js.
    - Docs pages good enough to follow without help, with cl-1.devrel.
-4. **Managing mail.** Done (dev 63a2c85, G17 v0.5.0): read state, star, archive, Bin, undo, Reply all, External-ready sign-in (domain setting). Next: user labels, Bin view, drafts, Cc on new mail, grouped conversations, attachment downloads.
+4. **Managing mail.** Done (dev 63a2c85, G17 v0.5.0): read state, star, archive, Bin, undo, Reply all, External-ready sign-in (domain setting). 13 Dec: Bin view and Restore from Bin (dev 302b586), Cc on new mail and forwards (dev 9e37c09), drafts for new messages and forwards (save, reopen from Drafts, edit, review and send); user labels were already in the folder list. Next: grouped conversations, attachment downloads.
 5. **Several accounts at once.** One G17 session per account and client, side by side, with a unified inbox view, as on the mobile Gmail app.
 6. **Mail into vaults.** Selected mail and metadata saved to the owner's encrypted vault (sgit), so the record is the owner's, not only Google's.
 
