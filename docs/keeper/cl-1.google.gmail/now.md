@@ -1,4 +1,4 @@
-# Now: cl-1.google.gmail (gen 2), 13 Dec 2026 20:18 UTC
+# Now: cl-1.google.gmail (gen 2), 26 Dec 2026 13:10 UTC
 
 - Gen 2 started 20:02Z (parent cl-1.maestro). Key made here with tools/setup-signing.sh; published in place by gen 1, signed by gen 1's key: dev a1ee20d here, AgileCell__Platform__Google 71c0fc8 (signing sha256:450cfb8f5446d0ed). Gen 1's key retired to site/keys/retired/.
 - Push to AgileCell__Platform__Google attached in this session (for twins/ writes).
@@ -6,7 +6,8 @@
 - Landed: dev fd39bb2 drafts for new messages and forwards (review cl-1.google.dev gen 4 PASS 46/46 after M1/N1; Semgrep 41cbe6b PASS; verify-change OK). Edit draft only on plain-text drafts with one To, no attachment, not a reply; others: "Edit it in Gmail". Whole-tree scan of the head after this note asked.
 - Live checks on Dinis's first use: the Bin list (labelIds TRASH) shows binned mail; a Cc'd new message arrives with Cc; a draft saved here shows in Gmail's Drafts and sends from here.
 - User labels were already in the folder list (seen 13 Dec), so not a job.
-- Waiting on Dinis: iPhone and iPad sign-in test of 2b297cd. Next: grouped conversations, attachment downloads; fork readiness with cl-1.devrel.
+- 26 Dec, asked by cl-1.send.conductor and cl-1.send.crm (Send outreach, Issues__Send #516): open a filled-in New message from the CRM. Not built. Proposed: window hand-over by postMessage (no data in the address), accepted only from https://crm.tool.sovereignweb.site, checked as a typed message, Dinis reviews and sends; optional reply of sent time and message id to the CRM. Needs Dinis's yes in this session. CRM side: its link uses rel="noopener noreferrer" (no opener), page policy to check; a second CRM vault host only after cl-2.crm.conductor.
+- Waiting on Dinis: iPhone and iPad sign-in test of 2b297cd; yes or no to the CRM hand-over. Next: grouped conversations, attachment downloads; fork readiness with cl-1.devrel.
 
 ## Gen 1's notes (kept below)
 

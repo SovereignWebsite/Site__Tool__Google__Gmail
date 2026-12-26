@@ -12,11 +12,15 @@
     "scan": "cl-1.security.semgrep@dinis"
   },
   "pairs_with": "cg-1.google.conductor@dinis (branch cg-1-google-conductor/gmail-workspace, PR #1)",
-  "updated": "2026-12-13T20:18Z",
+  "updated": "2026-12-26T13:10Z",
   "previous": "gen 1 https://claude.ai/code/session_018yvwtMUbSNLx2ynGyC5KES (key retired: site/keys/retired/cl-1.google.gmail.gen1.json)",
   "waiting_on": [
     {
       "what": "iPhone and iPad sign-in test of dev 2b297cd",
+      "who": "Dinis Cruz"
+    },
+    {
+      "what": "yes or no to a CRM to mailbox hand-over (postMessage, crm.tool.sovereignweb.site)",
       "who": "Dinis Cruz"
     }
   ]
